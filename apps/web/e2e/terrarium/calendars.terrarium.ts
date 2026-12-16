@@ -334,21 +334,17 @@ function describeHost(host: GroupHost) {
 				.locator('section', { has: staff.getByRole('heading', { name: /^declined$/i }) })
 				.innerText();
 			expect(declined).toContain(karaokeName);
-			// The decline is held in exactly one place, and every page says which: in ivy's own inbox,
-			// written as the venue, where the host let the venue's session write there and atmo made
-			// her one when she first submitted; otherwise by atmo, which then knows of it.
-			if (await declinesReach(ivy)) {
-				expect(heldByAtmo('calendar_declines')).not.toContain(karaoke);
-				expect(await inboxRecords(ivy, ivy, venue, DECLINE)).toContainEqual(
-					expect.objectContaining({ submission: karaoke, calendar: calendarUri(CALENDAR.key) })
-				);
-				expect(told).not.toContain('atmo, which keeps it');
-				expect(declined).not.toContain('kept by atmo');
-			} else {
-				expect(heldByAtmo('calendar_declines')).toContain(karaoke);
-				expect(told).toContain('and atmo, which keeps it');
-				expect(declined).toContain('kept by atmo');
-			}
+			// The decline is held in exactly one place, and every page says which. Here that is ivy's
+			// own inbox, written as the venue: both group hosts let the venue's session write there, and
+			// atmo made her one when she first submitted. Were either to stop, atmo would hold the
+			// decline instead and know of it, which this must notice.
+			expect(await declinesReach(ivy)).toBe(true);
+			expect(heldByAtmo('calendar_declines')).not.toContain(karaoke);
+			expect(await inboxRecords(ivy, ivy, venue, DECLINE)).toContainEqual(
+				expect.objectContaining({ submission: karaoke, calendar: calendarUri(CALENDAR.key) })
+			);
+			expect(told).not.toContain('atmo, which keeps it');
+			expect(declined).not.toContain('kept by atmo');
 			// Nobody else: no listing says it, the public page offers Night 3 still and shows no
 			// karaoke, to a stranger as to anyone signed out.
 			expect((await listings()).some((l) => l.value.event === event.uri)).toBe(false);
@@ -440,13 +436,10 @@ function describeHost(host: GroupHost) {
 			);
 			// The third is declined, held where the karaoke night's decline was.
 			const third = made.find((s) => s.value.event === uris[1])!;
-			if (await declinesReach(ivy)) {
-				expect(await inboxRecords(ivy, ivy, venue, DECLINE)).toContainEqual(
-					expect.objectContaining({ submission: third.uri })
-				);
-			} else {
-				expect(heldByAtmo('calendar_declines')).toContain(third.uri);
-			}
+			expect(heldByAtmo('calendar_declines')).not.toContain(third.uri);
+			expect(await inboxRecords(ivy, ivy, venue, DECLINE)).toContainEqual(
+				expect.objectContaining({ submission: third.uri })
+			);
 			await visit(page, MINE);
 			expect(await mine(page, weeks[1]!.name).innerText()).toMatch(/Declined by The Hop Yard/);
 			const anyone = await visitor();
