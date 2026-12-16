@@ -29,18 +29,22 @@ async function visit(page: Page, at: Group) {
 }
 
 /**
- * Presses a group page's join button. atmo asks a person's server to let it act for them in groups
- * only at their first group action, never at sign-in: then their own PDS asks them first, at its
- * own page, and back on the group's page atmo does what they pressed for.
+ * Presses a group page's join button, where it offers one. atmo asks a person's server to let it
+ * act for them in groups only at their first group action, never at sign-in: then their own PDS
+ * asks them first, at its own page, and back on the group's page atmo does what they pressed for.
+ * Once they have let it, at this host or another, an open group's page offers a plain Join to
+ * someone who isn't a member, and nothing to someone who is.
  */
 async function pressJoin(page: Page, who: Account) {
 	const asks = page.getByText("You'll go to your server to let atmo act for you in groups");
-	const first = (await asks.count()) > 0;
-	await page.getByRole('button', { name: /^join( this group)?$/i }).click();
-	if (first) {
+	if ((await asks.count()) > 0) {
+		await page.getByRole('button', { name: /^join this group$/i }).click();
 		await atTheirPds(page, who);
 		await backAtAtmo(page);
+		return;
 	}
+	const join = page.getByRole('button', { name: /^join$/i });
+	if ((await join.count()) > 0) await join.click();
 }
 
 /**
