@@ -14,7 +14,7 @@ import { signIn as atTheirPds, signInAsGroup } from '@saeris/terrarium/playwrigh
 import { backAtAtmo, launch, signIn, visitor } from './browser.ts';
 import { admit, confirmed, group, groupEvents, groupsOf, type Group } from './group-host.ts';
 import { atmoEvent, person, rkeyOf, runCron } from './network.ts';
-import { ATMO, GROUP_HOSTS, type GroupHost, type PersonName } from './sandbox.ts';
+import { ATMO, GROUP_HOSTS, GROUPS, type GroupHost, type PersonName } from './sandbox.ts';
 
 const run = Date.now().toString(36);
 // Writes reach a PDS or the host, and atmo's own notice of them, within seconds.
@@ -118,7 +118,10 @@ function describeHost(host: GroupHost) {
 			expect(club.endpoint).toBe(hostUrl);
 			const page = await visitor(browser);
 			await page.goto(`${ATMO}/groups`, { waitUntil: 'networkidle' });
-			expect(await shown(page)).toMatch(new RegExp(`${host.name}\\.terrarium\\.test\\s*2 groups`));
+			const made = Object.values(GROUPS).filter((each) => each.host === host.name).length;
+			expect(await shown(page)).toMatch(
+				new RegExp(`${host.name}\\.terrarium\\.test\\s*${made} groups`)
+			);
 
 			await page.goto(`${ATMO}/groups?server=${encodeURIComponent(hostUrl)}`, {
 				waitUntil: 'networkidle'

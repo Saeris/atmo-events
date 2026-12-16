@@ -63,8 +63,9 @@ async function environment(): Promise<Record<string, string>> {
 		// Handle suggestions from Terrarium's stand-in for Bluesky's API rather than
 		// typeahead.cove.town, which knows nobody here.
 		PUBLIC_APPVIEW_URL: 'https://public.api.bsky.app',
-		// Groups on, at the sandbox's first group host, when it has one.
-		...(GROUP_HOST_URL ? { GROUP_HOST_URL } : {})
+		// Groups on, at the sandbox's first group host, when it has one, and shared calendars with
+		// them, whose lexicons are published only here (e2e/terrarium/sandbox.ts).
+		...(GROUP_HOST_URL ? { GROUP_HOST_URL, CALENDARS: 'true' } : {})
 	};
 }
 
@@ -103,8 +104,11 @@ export default defineConfig(async (env) => {
 				'@atcute/bluesky/types/app/actor/profile',
 				'@atcute/lexicons/syntax',
 				'@atcute/lexicons/validations',
+				'@atcute/tid',
 				'@atmo-dev/groups',
 				'@atmo-dev/groups/ids',
+				// Shared calendars' pages, through the calendars package.
+				'@saeris/valicon',
 				'@sketchyicons/svelte',
 				'@sketchyicons/svelte/icons/calendar',
 				'@sketchyicons/svelte/icons/handshake',
@@ -114,7 +118,8 @@ export default defineConfig(async (env) => {
 				'@svelte-atproto/oauth/client',
 				'@svelte-atproto/oauth/helper',
 				'@svelte-atproto/oauth/network',
-				'mode-watcher'
+				'mode-watcher',
+				'valibot'
 			]
 		}
 	} satisfies UserConfig);

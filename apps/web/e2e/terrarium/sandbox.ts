@@ -36,6 +36,22 @@ const lexicon = (path: string) =>
 		defs: Record<string, unknown>;
 	};
 
+/** Shared calendars' lexicons in packages/calendars, by file name. */
+const CALENDAR_LEXICONS = [
+	'calendar',
+	'slot',
+	'submission',
+	'listing',
+	'standing',
+	'access',
+	'authManageCalendars',
+	'authManageCalendarAccess',
+	'authSubmitToCalendars',
+	'inbox',
+	'note',
+	'decline'
+] as const;
+
 /**
  * The people, on both engines, and the accounts that publish the lexicons atmo's sign-in asks for.
  * A lexicon is found through its domain's `_lexicon` record, and Terrarium answers that with the
@@ -57,6 +73,25 @@ export const ACCOUNTS = {
 	fay: { engine: 'reference' },
 	/** Is invited to fay's private event by a link, on Cirrus: gus.test. */
 	gus: {},
+	// The shared calendars' people (VENUES below), apart from the groups tests' so neither story
+	// changes the other's.
+	/** Founds The Hop Yard at each group host and is its administrator, on Cirrus: olive.test. */
+	olive: {},
+	/** On The Hop Yard's staff, on the reference PDS: sam.reference.test. */
+	sam: { engine: 'reference' },
+	/** A promoter who submits her own events to The Hop Yard and is never its member, and founds
+	 *  The Night Shift, a promoter that is a group, on Cirrus: hana.test. */
+	hana: {},
+	/** Joins The Hop Yard by an invite link as bar staff, a member who runs no calendar, on the
+	 *  reference PDS: rex.reference.test. */
+	rex: { engine: 'reference' },
+	/** A stranger to The Hop Yard until it gives her standing, and a booker for The Night Shift, who
+	 *  submits its events as the group, on Cirrus: nora.test. */
+	nora: {},
+	/** A band that submits its own events to The Hop Yard and is never its member, and posts The
+	 *  Night Shift's events with a role that can't submit them, on the reference PDS:
+	 *  ivy.reference.test. */
+	ivy: { engine: 'reference' },
 	calendar: {
 		lexicons: [
 			// The permission set every sign-in asks for, as snowglobe publishes it.
@@ -64,7 +99,12 @@ export const ACCOUNTS = {
 			// The space type of private events and of a group's members-only calendar, as Lexicon
 			// Community publishes it on the network. The reference PDS refuses a sign-in that asks for
 			// a space whose type it can't look up.
-			lexicon('./lexicons/community/lexicon/calendar/collection.json')
+			lexicon('./lexicons/community/lexicon/calendar/collection.json'),
+			// Shared calendars' records, permission sets and inbox: unpublished drafts, published only
+			// here. A PDS looks the inbox's space type up when a person is asked for their own.
+			...CALENDAR_LEXICONS.map((name) =>
+				lexicon(`../../../../packages/calendars/lexicons/community/lexicon/calendar/${name}.json`)
+			)
 		]
 	},
 	bluesky: {
@@ -73,7 +113,20 @@ export const ACCOUNTS = {
 	}
 } as const;
 
-export type PersonName = 'alice' | 'bob' | 'carol' | 'dave' | 'erin' | 'fay' | 'gus';
+export type PersonName =
+	| 'alice'
+	| 'bob'
+	| 'carol'
+	| 'dave'
+	| 'erin'
+	| 'fay'
+	| 'gus'
+	| 'olive'
+	| 'sam'
+	| 'hana'
+	| 'rex'
+	| 'nora'
+	| 'ivy';
 
 /** A command as JSON, such as `["wsl","-d","Ubuntu","-e","/home/me/group-host/target/release/terrarium-group-host"]`. */
 function command(name: string): string[] | undefined {
@@ -102,6 +155,9 @@ export interface GroupHost {
 	/** Its groups' names in the sandbox, which are the first label of their handles. */
 	club: string;
 	guild: string;
+	/** Its shared calendars' venue and promoter (VENUE and PROMOTER below). */
+	venue: string;
+	promoter: string;
 	/** As Terrarium's `groupHost` takes it. */
 	config: GroupHostConfig;
 }
@@ -131,6 +187,8 @@ export const GROUP_HOSTS: GroupHost[] = (() => {
 			label: 'Cumulus',
 			club: 'club',
 			guild: 'guild',
+			venue: 'hopyard',
+			promoter: 'nightshift',
 			config: {
 				// The bindings Cumulus's wrangler.jsonc declares.
 				worker: {
@@ -151,6 +209,8 @@ export const GROUP_HOSTS: GroupHost[] = (() => {
 			label: "Bluesky's reference host",
 			club: 'refclub',
 			guild: 'refguild',
+			venue: 'refhopyard',
+			promoter: 'refnightshift',
 			config: { name: 'refgroups', command: host, console: consoleCommand }
 		});
 	}
@@ -172,12 +232,70 @@ const POSTER_ROLE = {
 };
 
 /**
- * Each host's groups, founded by alice: a club anyone may join, whose poster bob posts its events,
+ * The venue the shared calendars tests and the demo run, at each host: a group whose founder,
+ * olive, is its administrator. The host's own `admin` role, which a founder holds, already writes
+ * any record as the group (`repo:*`) and manages members, which is what atmo's shared session asks
+ * for and the host narrows it to, so it is left as the host makes it. Its members are its own
+ * people only: staff manage members, and may give and take away the bar staff's role but not their
+ * own or an admin's; the bar staff's role carries no permission at the host at all. Nobody who
+ * submits events is a member: who may submit is the calendar app's to decide (packages/calendars,
+ * "Who may submit"). It approves each member, so an invite link goes through the host's own join
+ * request.
+ */
+const VENUE: Omit<GroupConfig, 'host'> = {
+	founder: 'olive',
+	displayName: 'The Hop Yard',
+	description: 'A beer garden with a stage. Promoters and bands bring the nights.',
+	joinPolicy: 'approval',
+	roles: [
+		{
+			id: 'staff',
+			displayName: 'Staff',
+			description: 'Runs the calendars day to day.',
+			permissions: ['include:org.atgrp.authManageMembers'],
+			canAssign: ['member', 'bar']
+		},
+		{ id: 'bar', displayName: 'Bar', description: 'Pours the beer.', canAssign: [] }
+	],
+	members: { sam: ['staff'] }
+};
+
+/** What lets a promoter's booker post its events and submit them to venues' calendars through
+ *  atmo, both in the promoter's own repo. The host gives a booker's approval of atmo the parts of
+ *  what atmo asks for that this allows. */
+const BOOKER_ROLE = {
+	id: 'booker',
+	displayName: 'Booker',
+	description: 'Posts the group’s events and submits them to venues’ calendars.',
+	permissions: [
+		'repo:community.lexicon.calendar.event',
+		'repo:community.lexicon.calendar.submission'
+	],
+	canAssign: []
+};
+
+/** A promoter that is itself a group, founded by hana, whose events it posts as itself and
+ *  submits to The Hop Yard's calendars without either group joining the other. nora books its
+ *  nights, with a role that submits them; ivy posts its events, with one that can't. */
+const PROMOTER: Omit<GroupConfig, 'host'> = {
+	founder: 'hana',
+	displayName: 'The Night Shift',
+	description: 'Club nights at venues around town.',
+	joinPolicy: 'approval',
+	roles: [BOOKER_ROLE, POSTER_ROLE],
+	members: { nora: ['booker'], ivy: ['poster'] }
+};
+
+/**
+ * Each host's groups. Founded by alice: a club anyone may join, whose poster bob posts its events,
  * and a guild whose founder approves each member. carol and dave join the club through atmo in the
  * tests, and dave the guild, with no role but `member`, which posts nothing; erin joins neither.
+ * And shared calendars' venue, olive's, and promoter, hana's.
  */
 export const GROUPS: Record<string, GroupConfig> = Object.fromEntries(
-	GROUP_HOSTS.flatMap(({ name, club, guild }) => [
+	GROUP_HOSTS.flatMap(({ name, club, guild, venue, promoter }) => [
+		[venue, { host: name, ...VENUE }],
+		[promoter, { host: name, ...PROMOTER }],
 		[
 			club,
 			{

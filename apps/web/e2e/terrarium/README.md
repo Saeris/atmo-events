@@ -18,7 +18,7 @@ The group tests need group hosts, which are built from source, so each machine n
 - `ATMO_GROUP_HOST_WORKER`: [Cumulus](https://github.com/Saeris/cumulus), a group host that's a Cloudflare Worker, as the absolute path of its built bundle (`yarn build`, then `dist/index.js`).
 - `ATMO_GROUP_HOST_COMMAND`: Bluesky's reference host, built with Terrarium's script, as a command in a JSON array, such as `["wsl","-d","Ubuntu","-e","/home/me/group-host/target/release/terrarium-group-host"]`.
 
-With both hosts set, the group tests run against each.
+With both hosts set, the group tests run against each. With a group host, shared calendars are on in the sandbox (`CALENDARS=true`), and their draft lexicons are published there, so the other tests run with them on too.
 
 ## Running a dev server in the sandbox
 
@@ -35,6 +35,7 @@ The dev server's own address, `http://127.0.0.1:30554`, shows atmo in any browse
 
 - `atmo.terrarium.ts`: a person signs in through their own PDS on Cirrus and another on the reference PDS; the first publishes an event, which lands in their repo and in atmo's index at once; an event written without atmo reaches atmo through Jetstream; and the second answers the event, which the host then sees.
 - `groups.terrarium.ts`, at each group host: anyone finds the host's groups; people on both engines join an open group at once, and ask to join one whose founder approves them, then save their side of the membership; a member whose role posts events signs atmo in as the group at the host's console and posts an event as the group, which is in the group's repo with its picture; a member whose role posts nothing is told so; and the founder turns on members-only events and posts one, which a member sees and someone outside the group doesn't.
+- `calendars.terrarium.ts`, at each group host: shared calendars (`docs/shared-calendars.md`) between a venue, a group, and accounts that never join it, on both PDS engines. olive approves atmo once at the host's console as The Hop Yard, and atmo then writes as the group only what the calendar rules allow each person (staff, a member with no calendar role, a stranger); a promoter submits her own event and staff list it; a promoter that is a group submits as the group through its booker's own link; calendars open to accounts with standing, or to nobody, refuse whom they should, and one that holds one event at a time refuses overlapping time; a move is asked for and accepted, a series answered in order, and a decline looks unanswered to everyone else; a newcomer joins the venue's people by an invite link through the host's own join flow; and approving again replaces atmo's session for the venue, after which the host refuses the old one's token.
 - `private-events.terrarium.ts`: a host on the reference PDS makes a private event and an invite link; someone on Cirrus signs in through the link and answers, which puts them on the guest list, as the host's PDS decides; the host sees the answer; and someone without the link is kept out.
 
 Each write is checked where it lands, in a repo or at the server that decides who may read it, not only from what a page says after a click.
