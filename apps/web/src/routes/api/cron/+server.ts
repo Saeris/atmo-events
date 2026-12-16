@@ -24,6 +24,15 @@ import type { RequestHandler } from './$types';
  */
 const INGEST_MAX_CANDIDATES = 2000;
 
+/** How long a tick reads Jetstream: 20 s, or CRON_DRAIN_MS, a whole number of milliseconds above
+ *  zero. A read lasts its whole time whatever arrives, so a Jetstream on the same machine, as the
+ *  Terrarium sandbox's is, can be given less. */
+function drainMs(): number {
+	const raw = env.CRON_DRAIN_MS?.trim() ?? '';
+	const ms = Number(raw);
+	return /^\d+$/.test(raw) && Number.isSafeInteger(ms) && ms > 0 ? ms : 20_000;
+}
+
 export const POST: RequestHandler = async ({ request }) => {
 	if (!env.CRON_SECRET || request.headers.get('X-Cron-Secret') !== env.CRON_SECRET) {
 		return new Response('Unauthorized', { status: 401 });
@@ -52,7 +61,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		contrail = await ensureInit(db);
 		// Contrail bounds retained records, identity updates, bytes and drain time,
 		// and commits projection/checkpoints transactionally. No uncancelled race.
-		await contrail.ingest({ maxDrainMs: 20_000, maxCandidates: INGEST_MAX_CANDIDATES }, db);
+		await contrail.ingest({ maxDrainMs: drainMs(), maxCandidates: INGEST_MAX_CANDIDATES }, db);
 	} catch (error) {
 		console.error('[cron] ingest cycle failed:', error);
 	}

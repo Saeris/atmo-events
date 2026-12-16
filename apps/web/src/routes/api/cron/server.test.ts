@@ -61,6 +61,26 @@ describe('scheduled ingestion', () => {
 		expect(mocks.refreshTopicCounts).toHaveBeenCalledTimes(1);
 		expect(mocks.refreshCitySnapshot).toHaveBeenCalledExactlyOnceWith(DB);
 	});
+	// A deployment reads Jetstream for its 20 s. Only where Jetstream is on the same machine, as in
+	// the Terrarium sandbox, is a tick given less, and nothing but a whole number of milliseconds
+	// above zero changes it.
+	it.each([
+		['5000', 5_000],
+		['', 20_000],
+		['0', 20_000],
+		['-5', 20_000],
+		['2.5', 20_000],
+		['1e3', 20_000],
+		['soon', 20_000]
+	])('reads Jetstream for CRON_DRAIN_MS=%j as %i ms', async (value, drained) => {
+		try {
+			Object.assign(env, { CRON_DRAIN_MS: value });
+			expect((await POST(event())).status).toBe(200);
+			expect(mocks.ingest).toHaveBeenCalledWith({ maxDrainMs: drained, maxCandidates: 2000 }, DB);
+		} finally {
+			Reflect.deleteProperty(env, 'CRON_DRAIN_MS');
+		}
+	});
 	it('offers the OAuth database for pruning with the time the tick started, and survives its failure', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		// The clock moves while ingestion runs, as it does on a tick that crosses into the next minute.

@@ -109,7 +109,7 @@ async function start() {
 	};
 	try {
 		await until(inside);
-		// Its first page is warmed while its first read of Jetstream takes its 20 s.
+		// Its first page is warmed while its first read of Jetstream takes its time.
 		await Promise.all([runCron(), until(ready)]);
 		// atmo learns a group from the declaration its host writes when the group is made, and a
 		// fresh database's first read of Jetstream starts at that moment. So the groups are made only

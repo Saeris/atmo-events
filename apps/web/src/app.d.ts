@@ -56,6 +56,8 @@ declare global {
 			OG_CYCLE_GENERATION_LIMIT?: string;
 			OG_BILLING_CYCLE_START_DAY?: string;
 			CRON_SECRET: string;
+			/** Milliseconds each cron tick reads Jetstream; 20000 unset. */
+			CRON_DRAIN_MS?: string;
 			/** A PDS with spaces support, to point people at when theirs can't do private events. */
 			SPACES_PDS_URL?: string;
 			/** Private events and answers as @atmo-dev/contrail-spaces projects them, and nothing

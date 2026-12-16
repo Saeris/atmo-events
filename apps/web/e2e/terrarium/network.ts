@@ -79,7 +79,8 @@ export async function createRecord(who: Account, collection: string, record: obj
 	);
 }
 
-/** One run of atmo's cron, which reads Jetstream from where the last run left off for 20 s. */
+/** One run of atmo's cron, which reads Jetstream from where the last run left off, for
+ *  CRON_DRAIN_MS (vite.terrarium.config.ts). */
 export async function runCron() {
 	const response = await fetch(`${ATMO_LOCAL}/api/cron`, {
 		method: 'POST',

@@ -24,7 +24,7 @@ const eventName = `Picnic ${run}`;
 // Writes reach a PDS, and atmo's own notice of them, within seconds.
 const soon = { timeout: 30_000, interval: 500 };
 
-/** Runs atmo's cron until `check` passes. Each run reads Jetstream for 20 s. */
+/** Runs atmo's cron until `check` passes. Each run reads Jetstream for CRON_DRAIN_MS. */
 function afterIngest<T>(check: () => Promise<T>) {
 	return expect.poll(
 		async () => {

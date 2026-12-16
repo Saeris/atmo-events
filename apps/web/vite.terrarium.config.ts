@@ -60,6 +60,8 @@ async function environment(): Promise<Record<string, string>> {
 		MODERATION_SOURCE_DIDS: '',
 		// For POST /api/cron, which takes records from Jetstream; the tests run it.
 		CRON_SECRET: 'terrarium',
+		// Each run reads the sandbox's Jetstream, on this machine, for 3 s rather than 20.
+		CRON_DRAIN_MS: '3000',
 		// Handle suggestions from Terrarium's stand-in for Bluesky's API rather than
 		// typeahead.cove.town, which knows nobody here.
 		PUBLIC_APPVIEW_URL: 'https://public.api.bsky.app',
