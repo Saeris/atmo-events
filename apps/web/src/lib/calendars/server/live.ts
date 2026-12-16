@@ -1,5 +1,5 @@
-// The live seams: D1 for the app's own state and the index, the group host and PDSs over the
-// network.
+// The live seams: shared calendars' own database for the app's own state, the app's database for
+// the index, the group host and PDSs over the network.
 import { env } from 'cloudflare:workers';
 import * as TID from '@atcute/tid';
 import type { ActorIdentifier } from '@atcute/lexicons';
@@ -33,6 +33,7 @@ import { SUBMISSION_INDEX } from '../index-config';
 import type { AccountActs, CalendarDeps, InboxReader, Index, PersonActs } from './deps';
 import { inboxBacked } from './inboxes';
 import { publicRepos } from './repos';
+import { calendarsDb } from './calendars-db';
 import { sharedSession } from './shared-session';
 import { d1AppState, d1Inboxes, d1Locks } from './state';
 import { factsOf } from './facts';
@@ -303,14 +304,14 @@ export function liveDeps(): CalendarDeps {
 		now: () => new Date(),
 		repos: publicRepos(),
 		index: liveIndex(),
-		state: d1AppState(env.DB),
+		state: d1AppState(calendarsDb),
 		inboxes: inboxBacked({
-			held: d1Inboxes(env.DB),
+			held: d1Inboxes(calendarsDb),
 			venue: sharedSession,
 			groupInbox,
 			now: () => new Date()
 		}),
-		locks: d1Locks(env.DB),
+		locks: d1Locks(calendarsDb),
 		venue: sharedSession,
 		tid: () => TID.now()
 	};

@@ -18,10 +18,13 @@ import {
 	VENUE_INBOX_SCOPE
 } from './ids';
 import { gateCalendarRoutes, NO_ROUTE, rerouteCalendars } from './reroute';
+import { calendarsDb } from './server/calendars-db';
 import { calendarsEnabled } from './server/enabled';
+import { d1AppState, d1Inboxes, d1Locks } from './server/state';
 
 // With calendars off the app must be exactly as it was: no route, no index collection, no
-// permission. And on, they need groups, since every calendar belongs to a group.
+// permission, and nothing read or written in their database. And on, they need groups, since every
+// calendar belongs to a group.
 
 const created = vi.hoisted(() => ({ config: null as AtprotoAuthConfig | null }));
 vi.mock('@svelte-atproto/oauth/server', () => ({
@@ -102,6 +105,30 @@ describe('with calendars off', () => {
 	it('the config lexicons are generated from has no submissions, on or off', async () => {
 		const { config } = await import('../contrail.config');
 		expect(Object.keys(config.collections)).not.toContain('calendarSubmission');
+	});
+
+	// Their database is bound in every deployment, migrated or not: off, every store that holds
+	// calendars' state refuses before it touches it, so nothing is read, written or made there.
+	it('nothing reads or writes their database', async () => {
+		const prepare = vi.fn();
+		const batch = vi.fn();
+		Object.assign(env, {
+			GROUP_HOST_URL: 'https://host.example',
+			CALENDARS_DB: { prepare, batch }
+		});
+		const state = d1AppState(calendarsDb);
+		const held = d1Inboxes(calendarsDb);
+		const attempts = [
+			state.blocked('did:plc:venue'),
+			state.inviteByHash('h'),
+			held.declined('at://did:plc:venue/community.lexicon.calendar.calendar/main'),
+			held.saveMessage({ submission: 's', calendar: 'c', author: 'a', body: 'b', at: 't' }),
+			d1Locks(calendarsDb).run('k', async () => 'ran')
+		];
+		for (const attempt of attempts)
+			await expect(attempt).rejects.toThrow('shared calendars are off');
+		expect(prepare).not.toHaveBeenCalled();
+		expect(batch).not.toHaveBeenCalled();
 	});
 
 	it('a person is asked for nothing of calendars, and a group link for what it was', async () => {

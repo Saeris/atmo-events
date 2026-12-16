@@ -95,6 +95,10 @@ declare global {
 			/** 'true' offers shared calendars, where groups are on. Their lexicons are unpublished
 			 *  drafts, so only inside a local sandbox. */
 			CALENDARS?: string;
+			/** Shared calendars' app-held state and nothing else: their shared group sessions,
+			 *  declines, notes, blocks, invites and locks. Never DB, which is a projection that gets
+			 *  replaced. Opened only with calendars on. */
+			CALENDARS_DB?: D1Database;
 		}
 	}
 }

@@ -1,8 +1,11 @@
-// A D1 binding over real SQLite, enough for the calendar tables: prepare, bind, run, all and first.
+// A D1 binding over real SQLite, with shared calendars' tables as the migration makes them, enough
+// for the calendar stores: prepare, bind, run, all and first.
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { CALENDAR_SCHEMA } from '../schema';
 
 export function sqliteD1(): { db: D1Database; close: () => void } {
 	const sqlite = new DatabaseSync(':memory:');
+	for (const sql of CALENDAR_SCHEMA) sqlite.exec(sql);
 	const prepare = (sql: string, params: SQLInputValue[] = []): D1PreparedStatement =>
 		({
 			bind: (...values: SQLInputValue[]) => prepare(sql, values),

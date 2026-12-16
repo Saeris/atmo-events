@@ -11,7 +11,7 @@
 // library's key, origin and network, and acts at the group's host through @atmo-dev/groups, as a
 // link does.
 //
-// Kept in the app's database, keyed by the group, one per group: approving again replaces it and
+// Kept in shared calendars' own database, keyed by the group, one per group: approving again replaces it and
 // revokes the one it replaced. It lasts while it is used: a group host keeps a grant 90 days from
 // its last refresh, and the row lapses 90 days after its last store, as a member's link does.
 import { env } from 'cloudflare:workers';
@@ -50,8 +50,9 @@ import {
 import type { GroupDirectory, VenueInbox, VenueSession, VenueWriter } from './deps';
 import { calendarsEnabled } from './enabled';
 import { publicRepos } from './repos';
-import { ensureCalendarSchema, TABLES } from './schema';
-import { d1Locks } from './state';
+import { calendarsDb } from './calendars-db';
+import { TABLES } from './schema';
+import { d1Locks, type OpenDb } from './state';
 import { accessOf, groupOf } from './venue';
 import webManifest from '../../../../static/site.webmanifest?raw';
 
@@ -85,10 +86,10 @@ const expiry = (from: number) => new Date(from + SHARED_SESSION_DAYS * DAY_MS).t
 /** The OAuth client's store, on the session column of each group's row. A refresh stores the
  *  session again, which extends the row; a row past its expiry reads as none. The row itself is
  *  made only by `finishAuthorise`, which records who approved it. */
-function d1SessionStore(db: D1Database): Store<Did, StoredSession> {
+function d1SessionStore(open: OpenDb): Store<Did, StoredSession> {
 	return {
 		async get(did) {
-			await ensureCalendarSchema(db);
+			const db = await open();
 			const row = await db
 				.prepare(`SELECT session FROM ${TABLES.sessions} WHERE group_did = ? AND expires_at > ?`)
 				.bind(did, new Date().toISOString())
@@ -96,18 +97,18 @@ function d1SessionStore(db: D1Database): Store<Did, StoredSession> {
 			return row ? (JSON.parse(row.session) as StoredSession) : undefined;
 		},
 		async set(did, session) {
-			await ensureCalendarSchema(db);
+			const db = await open();
 			await db
 				.prepare(`UPDATE ${TABLES.sessions} SET session = ?, expires_at = ? WHERE group_did = ?`)
 				.bind(JSON.stringify(session), expiry(Date.now()), did)
 				.run();
 		},
 		async delete(did) {
-			await ensureCalendarSchema(db);
+			const db = await open();
 			await db.prepare(`DELETE FROM ${TABLES.sessions} WHERE group_did = ?`).bind(did).run();
 		},
 		async clear() {
-			await ensureCalendarSchema(db);
+			const db = await open();
 			await db.prepare(`DELETE FROM ${TABLES.sessions}`).run();
 		}
 	};
@@ -137,7 +138,7 @@ function buildClient(
 	// follows a redirect. Taken out first, as a built Worker needs.
 	const network = oauthNetwork();
 	const send = network.fetch as typeof fetch;
-	const locks = d1Locks(env.DB);
+	const locks = d1Locks(calendarsDb);
 	return new OAuthClient({
 		metadata: {
 			client_id: origin + SHARED_CLIENT_METADATA_PATH,
@@ -162,10 +163,11 @@ function buildClient(
 const clients = new WeakMap<D1Database, OAuthClient>();
 
 function sharedClient(): OAuthClient {
-	let client = clients.get(env.DB);
+	const db = env.CALENDARS_DB;
+	let client = db && clients.get(db);
 	if (!client) {
-		client = buildClient(d1SessionStore(env.DB));
-		clients.set(env.DB, client);
+		client = buildClient(d1SessionStore(calendarsDb));
+		if (db) clients.set(db, client);
 	}
 	return client;
 }
@@ -376,11 +378,12 @@ interface SessionRow {
 }
 
 async function sessionRow(group: string): Promise<SessionRow | null> {
-	await ensureCalendarSchema(env.DB);
-	return env.DB.prepare(
-		`SELECT authorised_by, authorised_at, scope FROM ${TABLES.sessions}
+	const db = await calendarsDb();
+	return db
+		.prepare(
+			`SELECT authorised_by, authorised_at, scope FROM ${TABLES.sessions}
 		WHERE group_did = ? AND expires_at > ?`
-	)
+		)
 		.bind(group, new Date().toISOString())
 		.first<SessionRow>();
 }
@@ -443,8 +446,8 @@ export async function endSharedSession(group: string): Promise<void> {
 	} catch (e) {
 		console.warn(`[calendars] revoking a shared session failed: ${errorKind(e)}`);
 	} finally {
-		await ensureCalendarSchema(env.DB);
-		await env.DB.prepare(`DELETE FROM ${TABLES.sessions} WHERE group_did = ?`).bind(group).run();
+		const db = await calendarsDb();
+		await db.prepare(`DELETE FROM ${TABLES.sessions} WHERE group_did = ?`).bind(group).run();
 	}
 }
 
@@ -582,15 +585,17 @@ export async function finishAuthorise(
 
 	const approved = held.get(group as Did);
 	if (!approved) return refuse('host', 'the approved session was not held');
-	const replaced = await d1SessionStore(env.DB).get(group as Did);
+	const replaced = await d1SessionStore(calendarsDb).get(group as Did);
 	const now = Date.now();
-	await env.DB.prepare(
-		`INSERT INTO ${TABLES.sessions} (group_did, session, authorised_by, authorised_at, scope, expires_at)
+	const db = await calendarsDb();
+	await db
+		.prepare(
+			`INSERT INTO ${TABLES.sessions} (group_did, session, authorised_by, authorised_at, scope, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT(group_did) DO UPDATE SET session = excluded.session,
 			authorised_by = excluded.authorised_by, authorised_at = excluded.authorised_at,
 			scope = excluded.scope, expires_at = excluded.expires_at`
-	)
+		)
 		.bind(group, JSON.stringify(approved), link.by, new Date(now).toISOString(), scope, expiry(now))
 		.run();
 	// The session it replaced is revoked only once the new one is stored, through a client that

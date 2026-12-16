@@ -13,10 +13,11 @@ afterEach(() => {
 	for (const close of closers.splice(0)) close();
 });
 
+/** A fresh database with the migration's tables, as the stores open it. */
 function database() {
 	const { db, close } = sqliteD1();
 	closers.push(close);
-	return db;
+	return async () => db;
 }
 
 const INVITE: Invite = {
