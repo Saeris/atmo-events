@@ -29,6 +29,7 @@
 		"test:browser": "vitest run --config vitest.browser.config.ts",
 		"test:terrarium": "vitest run --config vitest.terrarium.config.ts",
 		"dev:terrarium": "vite dev --config vite.terrarium.config.ts",
+		"demo:calendars": "node scripts/calendars-demo.ts",
 		"format": "prettier --write .",
 		"lint": "prettier --check . && eslint .",
 		"env:generate-key": "atproto-oauth keygen",

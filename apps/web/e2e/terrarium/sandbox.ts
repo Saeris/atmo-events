@@ -6,15 +6,22 @@ import { readFileSync } from 'node:fs';
 import type { GroupHostConfig } from '@saeris/terrarium';
 import type { GroupConfig } from '@saeris/terrarium/vite';
 
-/** Every port the sandbox and atmo use, in 30000-30999 so they keep clear of other work. */
+/** Which sandbox this process is in: the tests' (the default), or the calendars demo's
+ *  (`ATMO_SANDBOX=demo`, which scripts/calendars-demo.ts sets for itself and the dev server it
+ *  starts), so a demo and a test run never share ports or state. */
+const DEMO = process.env.ATMO_SANDBOX === 'demo';
+
+/** Every port the sandbox and atmo use, in 30000-30999 so they keep clear of other work; the
+ *  demo's are 200 above the tests'. */
+const BASE = DEMO ? 200 : 0;
 export const PORTS = {
-	control: 30580,
-	plc: 30582,
-	jetstream: 30584,
-	proxy: 30586,
-	pds: 30600,
+	control: 30580 + BASE,
+	plc: 30582 + BASE,
+	jetstream: 30584 + BASE,
+	proxy: 30586 + BASE,
+	pds: 30600 + BASE,
 	/** atmo's dev server, as ATMO_DEV_PORT (src/lib/atproto/settings.ts). */
-	atmo: 30554
+	atmo: 30554 + BASE
 } as const;
 
 /** The sandbox's control API, for the CLI (`terrarium --url`) and the tests. */
@@ -26,8 +33,10 @@ export const ATMO = `https://${ATMO_HOST}`;
 
 /** atmo's local database for the sandbox, apart from plain `pnpm dev`'s (LOCAL_STATE_DIR in
  *  vite.config.ts), and the sandbox's own state beside it. Both relative to apps/web. */
-export const ATMO_STATE_DIR = '.wrangler/terrarium/atmo';
-export const SANDBOX_DIR = '.wrangler/terrarium/sandbox';
+export const ATMO_STATE_DIR = DEMO ? '.wrangler/terrarium-demo/atmo' : '.wrangler/terrarium/atmo';
+export const SANDBOX_DIR = DEMO
+	? '.wrangler/terrarium-demo/sandbox'
+	: '.wrangler/terrarium/sandbox';
 
 const lexicon = (path: string) =>
 	JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')) as {

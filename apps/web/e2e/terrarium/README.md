@@ -31,6 +31,14 @@ The second line opens Chrome (or `--chrome <path>` for another Chromium) on the 
 
 The dev server's own address, `http://127.0.0.1:30554`, shows atmo in any browser, but signing in there doesn't work yet: Terrarium translates the redirects a dev server sends to a PDS's sign-in page, and atmo's login sends the browser there from a script instead.
 
+## The shared calendars demo
+
+```bash
+pnpm --filter web demo:calendars
+```
+
+`scripts/calendars-demo.ts` plays the calendar tests' story (`calendars/story.ts`) in windows of Playwright's Chromium side by side, in a sandbox of its own (ports 200 above the tests', state in `apps/web/.wrangler/terrarium-demo`), at the first group host, and then stops everything it started. It needs the group hosts above, and Playwright's Chromium (`pnpm --filter web exec playwright install chromium`).
+
 ## What the suite proves
 
 - `atmo.terrarium.ts`: a person signs in through their own PDS on Cirrus and another on the reference PDS; the first publishes an event, which lands in their repo and in atmo's index at once; an event written without atmo reaches atmo through Jetstream; and the second answers the event, which the host then sees.
