@@ -2,7 +2,7 @@
 	"name": "calendars",
 	"private": true,
 	"version": "0.0.0",
-	"description": "Shared event calendars on the AT Protocol: lexicons, schemas, and the pure access rules for venues, their staff and outside hosts.",
+	"description": "Shared event calendars on the AT Protocol: an account, a person or a group, owns a calendar, its staff run it, and other accounts submit their own events to it, with or without asking for one of its open slots, and manage only their own events.",
 	"type": "module",
 	"main": "./src/index.ts",
 	"types": "./src/index.ts",
