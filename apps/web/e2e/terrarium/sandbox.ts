@@ -120,9 +120,9 @@ export interface GroupHost {
  * either host, atmo's groups stay off and the group tests are skipped, saying why.
  */
 export const GROUP_HOSTS: GroupHost[] = (() => {
-	const console = process.env.ATMO_GROUP_CONSOLE?.trim();
-	if (!console) return [];
-	const consoleCommand = ['node', console];
+	const built = process.env.ATMO_GROUP_CONSOLE?.trim();
+	if (!built) return [];
+	const consoleCommand = ['node', built];
 	const hosts: GroupHost[] = [];
 	const script = process.env.ATMO_GROUP_HOST_WORKER?.trim();
 	if (script) {
@@ -173,8 +173,8 @@ const POSTER_ROLE = {
 
 /**
  * Each host's groups, founded by alice: a club anyone may join, whose poster bob posts its events,
- * and a guild whose founder approves each member. carol and dave join them through atmo in the
- * tests, with no role but `member`, which posts nothing; erin joins neither.
+ * and a guild whose founder approves each member. carol and dave join the club through atmo in the
+ * tests, and dave the guild, with no role but `member`, which posts nothing; erin joins neither.
  */
 export const GROUPS: Record<string, GroupConfig> = Object.fromEntries(
 	GROUP_HOSTS.flatMap(({ name, club, guild }) => [
