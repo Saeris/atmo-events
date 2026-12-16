@@ -5,9 +5,13 @@ packages:
 # Installs stay explicit; CI installs the committed lockfile with --frozen-lockfile.
 verifyDepsBeforeRun: false
 allowBuilds:
+  # The reference PDS (@atproto/pds), which apps/web's Terrarium sandbox runs, needs its native
+  # build. Its telemetry's protobufjs needs none.
+  better-sqlite3: true
   core-js: true
   esbuild: true
   plyr: false
+  protobufjs: false
   sharp: true
   workerd: true
 # First-party packages we publish ourselves — exempt from the minimum-release-age
