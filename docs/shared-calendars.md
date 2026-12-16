@@ -109,8 +109,8 @@ host, the person's repo at their PDS, the stored session and what atmo holds in 
   with the time it confirmed and the version approved, and she never becomes a member. The note is
   held by atmo.
 - Staff decline a band's request: the band and staff see it declined, anyone else sees the request
-  unanswered, and it can't be answered again. Only the band can withdraw it. The decline is checked
-  where atmo put it (in practice the band's own inbox: see below).
+  unanswered, and it can't be answered again. Only the band can withdraw it. The decline is in the
+  band's own inbox, written as the venue, and not in atmo's database.
 - A series of three is answered in order: two listed, one declined.
 - A promoter and a member who runs no calendar can't change slots or who can do what; bar staff
   make no invite links and staff only ones for roles they may give; staff can't give themselves
@@ -149,3 +149,47 @@ host, the person's repo at their PDS, the stored session and what atmo holds in 
 - **The calendars database has no `database_id`** (see above).
 
 ## Open questions
+
+Decisions this branch made one way so there was something to run, each of which is yours.
+
+- **A session that belongs to no person.** [OAuth sessions](oauth-sessions.md) says there is no
+  second OAuth client; this adds one. A group link is kept under the member who approved it and
+  restored only for them, and the venue's writes have to be made for members who approved nothing,
+  after the app's own check of the venue's `access` records. Two other shapes:
+  - `@svelte-atproto/oauth` keeps a group session owned by the app, restored like
+    `restoreSession(did)` after the caller has decided it may. The client, its metadata and its
+    callback under `/oauth/calendars/` would go.
+  - No shared session: each member writes through their own link, and the host's roles decide. The
+    host's roles would then have to say who may do what on which calendar, which today only the
+    venue's own `access` records say.
+- **Tokens beside other state.** `CALENDARS_DB` holds the shared sessions' refresh tokens and DPoP
+  keys in the same database as declines, notes, invites and locks, so everything
+  [OAuth sessions](oauth-sessions.md) warns of for `OAUTH_DB` (no restore, no export, no select of
+  the session column) holds for all of it. The sessions could have a database of their own, or go
+  into `OAUTH_DB` with the first shape above.
+- **A binding with no `database_id`.** As it is, the first `wrangler deploy` of this would make an
+  empty `atmo-events-calendars` in your account, by wrangler's automatic provisioning. That is read
+  from wrangler's source, not tried. The other way is `SPACES_DB`'s, an entry left commented out
+  until the database exists; the sandbox and `calendars:migrate-local` then need the binding from
+  somewhere else, and nothing gives a dev server one today.
+- **Two things called a calendar.** A group already has its calendar, the members-only events
+  (`src/lib/groups/calendar.ts`), and these are "shared calendars", at `/calendars/...` and linked
+  from the group's page as "Calendars". They may want another word, and their pages may belong
+  under `/groups/{group}/` instead.
+- **Where the lexicons would live.** The drafts are named `community.lexicon.calendar.*`, beside
+  the event lexicon, a namespace that is Lexicon Community's to publish in. Publishing them means
+  proposing them there, or renaming them.
+- **What atmo holds for the two sides.** A decline to a person goes into that person's own inbox:
+  both group hosts let the venue write there, and the reference PDS, where the tests' band is,
+  takes it. A note to a venue, and a decline to a group that submits, are held by atmo, since no
+  group keeps an inbox yet. Is an app's table acceptable for those in a first version, or should
+  they wait for a group's inbox?
+- **No backfill.** Submissions made while calendars were off, or before a database was replaced,
+  are never fetched.
+- **`CRON_DRAIN_MS`** is a commit of its own and has nothing to do with calendars: it only makes
+  the sandbox's cron runs shorter. Dropped, each run reads Jetstream for 20 seconds, as before.
+- **A second end-to-end suite.** The Terrarium suite sits beside snowglobe's, with three
+  development dependencies (`@saeris/terrarium`, `@atproto/pds`, `msw`) and `better-sqlite3`
+  allowed to build. Its group and calendar tests need group hosts built on the machine, so CI can
+  run only its other tests as it is. And it runs everything with calendars on; a second run with
+  them off would prove the other half in the sandbox too.
