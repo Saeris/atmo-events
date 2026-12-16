@@ -36,6 +36,7 @@ import { pinnedGroup } from '#lib/groups/server/member-rsvp.js';
 import { readRolesAsPerson } from '#lib/groups/server/person.js';
 import { callerSession, type CallerSession } from '#lib/private-events/server/caller.js';
 import { spacesServer } from '#lib/private-events/server/spaces-server.js';
+import { calendarsEnabled } from '#lib/calendars/server/enabled.js';
 import { holdsGuestGrant } from '#lib/private-events/scopes.js';
 import { indexedNames } from '#lib/private-events/server/people.js';
 import { errorKind } from '#lib/groups/server/xrpc.js';
@@ -343,6 +344,9 @@ export async function load({ params, locals, url, setHeaders }) {
 		/** The notice says their role doesn't include posting events: posting is offered again. */
 		noPosting: notice === NOT_POSTING_NOTICES['no-posting'],
 		/** The notice says something just finished, and is shown as done. */
-		noticeDone: membersOnlyDone(link, group.linked, calendar)
+		noticeDone: membersOnlyDone(link, group.linked, calendar),
+		/** Shared calendars are on, for a group at a host this site acts at: its page links to its
+		 *  calendars (lib/calendars), which are not its members-only events. */
+		sharedCalendars: calendarsEnabled() && group.canAct
 	};
 }

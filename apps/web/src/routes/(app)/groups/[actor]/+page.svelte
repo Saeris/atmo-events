@@ -334,6 +334,13 @@
 						>Posting tools</Button
 					>
 				{/if}
+				{#if data.sharedCalendars}
+					<Button
+						size="sm"
+						variant="secondary"
+						href={resolve('/(app)/calendars/[actor]', { actor: group.did })}>Calendars</Button
+					>
+				{/if}
 			{/snippet}
 			<!-- The person's own place in the group, as far as the host lets them read it. -->
 			{#if joinFirst && data.signedIn}
