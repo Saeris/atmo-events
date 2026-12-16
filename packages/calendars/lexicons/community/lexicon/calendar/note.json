@@ -1,0 +1,33 @@
+{
+	"lexicon": 1,
+	"id": "community.lexicon.calendar.note",
+	"defs": {
+		"main": {
+			"type": "record",
+			"description": "A private note about a submission, written into the other side's community.lexicon.calendar.inbox: by the submitter into the calendar owner's inbox (\"we'll bring our own PA\"), or by the owner into the submitter's. Never public, and never part of the submission, which stays a public request with no message.",
+			"key": "tid",
+			"record": {
+				"type": "object",
+				"required": ["submission", "text", "createdAt"],
+				"properties": {
+					"submission": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The community.lexicon.calendar.submission the note is about."
+					},
+					"text": {
+						"type": "string",
+						"maxLength": 30000,
+						"maxGraphemes": 3000,
+						"description": "The note."
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "Client-declared timestamp when the note was written."
+					}
+				}
+			}
+		}
+	}
+}

@@ -235,6 +235,31 @@ importers:
         specifier: ^4.153.0
         version: 4.153.0(@cloudflare/workers-types@5.20261026.1)(@types/node@24.19.2)
 
+  packages/calendars:
+    dependencies:
+      '@saeris/valicon':
+        specifier: ^0.4.0
+        version: 0.4.0(@faker-js/faker@10.6.0)(valibot@1.6.0(typescript@6.0.2))(valimock@1.7.3(@faker-js/faker@10.6.0)(valibot@1.6.0(typescript@6.0.2)))
+      valibot:
+        specifier: ^1.5.0
+        version: 1.6.0(typescript@6.0.2)
+    devDependencies:
+      '@faker-js/faker':
+        specifier: ^10.6.0
+        version: 10.6.0
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: ^6.0.2
+        version: 6.0.2
+      valimock:
+        specifier: ^1.7.3
+        version: 1.7.3(@faker-js/faker@10.6.0)(valibot@1.6.0(typescript@6.0.2))
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@types/node@24.19.2)(@vitest/browser-playwright@5.0.5)(@vitest/ui@5.0.5)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
 packages:
 
   '@atcute/atproto@5.0.0':
@@ -831,6 +856,10 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
+  '@faker-js/faker@10.6.0':
+    resolution: {integrity: sha512-3RQHgEtvL1Frl/d1cSreo7qhJ3Gk1OdNUai/CtZ8G+wYeRQnJih3s9xJ9/kgYekPQRdwgh0HXRPqMlzWGwivIQ==}
+    engines: {node: ^20.19.0 || ^22.13.0 || ^23.5.0 || >=24.0.0, npm: '>=10'}
+
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
 
@@ -1316,6 +1345,19 @@ packages:
 
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
+
+  '@saeris/valicon@0.4.0':
+    resolution: {integrity: sha512-A32RMdmQF6XDXwwbElstm9U+hoxTNmlkx7oyPu8cwZ8Nmp2wpURsmvsUeWUNwOu/iUX084F03X/yoJqvHMeEMw==}
+    engines: {node: '>=24.0.0'}
+    peerDependencies:
+      '@faker-js/faker': '>=9.0.0'
+      valibot: ^1.5.0
+      valimock: '>=1.7.1'
+    peerDependenciesMeta:
+      '@faker-js/faker':
+        optional: true
+      valimock:
+        optional: true
 
   '@sindresorhus/is@7.2.0':
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
@@ -2004,6 +2046,10 @@ packages:
 
   dijkstrajs@1.0.3:
     resolution: {integrity: sha512-qiSlmBq9+BCdCA/L46dw8Uy93mloxsPSbwnm5yrKn2vMPiy8KyAskTF6zuV/j5BMsmOGZDPs7KjU+mjb670kfA==}
+
+  drange@1.1.1:
+    resolution: {integrity: sha512-pYxfDYpued//QpnLIm4Avk7rsNtAtQkUES2cwAYSvD/wd2pKD71gN2Ebj3e7klzXwjocvE8c5vx/1fxwpqmSxA==}
+    engines: {node: '>=4'}
 
   earcut@3.2.4:
     resolution: {integrity: sha512-FHc6yNpnTORB0tM5kmZ03iD2mDuNakDE2lvf4Hw1XkfxtEHIGVi01B/GqUSwx+NcC1WGjidAfpTXzeALtPtfpg==}
@@ -2865,6 +2911,10 @@ packages:
   quickselect@3.0.0:
     resolution: {integrity: sha512-XdjUArbK4Bm5fLLvlm5KpTFOiOThgfWWI4axAZDWg4E/0mKdZyI9tNEfds27qCi1ze/vwTR16kvmmGhRra3c2g==}
 
+  randexp@0.5.3:
+    resolution: {integrity: sha512-U+5l2KrcMNOUPYvazA3h5ekF80FHTUG+87SEAmHZmolh1M+i/WyTCxVzmi+tidIa1tM4BSe8g2Y/D3loWDjj+w==}
+    engines: {node: '>=4'}
+
   readable-stream@2.3.8:
     resolution: {integrity: sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA==}
 
@@ -2891,6 +2941,10 @@ packages:
 
   resolve-protobuf-schema@2.1.0:
     resolution: {integrity: sha512-kI5ffTiZWmJaS/huM8wZfEMer1eRd7oJQhDuxeCLe3t7N7mX3z94CN0xPxBQxFYQTSNz9T0i+v6inKqSdK8xrQ==}
+
+  ret@0.2.2:
+    resolution: {integrity: sha512-M0b3YWQs7R3Z917WRQy1HHA7Ba7D8hvZg6UE5mLykJxQVE2ju0IXbGlaHPPlkY+WN7wFP+wUMXmBFA0aV6vYGQ==}
+    engines: {node: '>=4'}
 
   rolldown@1.2.15:
     resolution: {integrity: sha512-6odND+fel5zVw3I4Yc2e69gvguDnX0CAAGiNDZSq4ik5WUcaLrkD2GLuog0XcODbor31hZ5ayEMgVDno+KPV5g==}
@@ -3194,6 +3248,13 @@ packages:
       typescript:
         optional: true
 
+  valimock@1.7.3:
+    resolution: {integrity: sha512-Ii3F3qSJI1WQxRBDxjBSdKFwCe97CC4w3d+kc2Slxll6AFO1jO/yVS+zHEMxO1l8HBz31Yb7rrSDup1y1SoPKw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      '@faker-js/faker': '>= 8.0.0'
+      valibot: '>= 0.30.0'
+
   varint@6.0.0:
     resolution: {integrity: sha512-cXEIW6cfr15lFv563k4GuVuW/fiwjknytD37jIOLSdSWuOI6WnO/oKwmP2FQTU2l01LP8/M5TSAJpzUaGe3uWg==}
 
@@ -3478,7 +3539,7 @@ snapshots:
   '@atcute/identity@3.0.0(@atcute/lexicons@3.0.0)(typescript@6.0.2)':
     dependencies:
       '@atcute/lexicons': 3.0.0
-      valibot: 1.5.0(typescript@6.0.2)
+      valibot: 1.6.0(typescript@6.0.2)
     transitivePeerDependencies:
       - typescript
 
@@ -3521,7 +3582,7 @@ snapshots:
       '@atcute/lexicons': 3.0.0
       '@atcute/uint8array': 1.2.1
       '@atcute/util-text': 1.3.4
-      valibot: 1.5.0(typescript@6.0.2)
+      valibot: 1.6.0(typescript@6.0.2)
     transitivePeerDependencies:
       - typescript
 
@@ -3534,7 +3595,7 @@ snapshots:
       '@atcute/lexicons': 3.0.0
       '@atcute/repo': 2.0.0(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@atcute/cid@2.5.0)(@atcute/lexicons@3.0.0)
       '@atcute/util-fetch': 2.1.0(typescript@6.0.2)
-      valibot: 1.5.0(typescript@6.0.2)
+      valibot: 1.6.0(typescript@6.0.2)
     transitivePeerDependencies:
       - '@atcute/cbor'
       - '@atcute/cid'
@@ -3574,7 +3635,7 @@ snapshots:
       '@atcute/multibase': 1.2.5
       '@atcute/uint8array': 1.2.1
       nanoid: 5.1.16
-      valibot: 1.5.0(typescript@6.0.2)
+      valibot: 1.6.0(typescript@6.0.2)
     transitivePeerDependencies:
       - typescript
 
@@ -3604,7 +3665,7 @@ snapshots:
       '@atcute/identity': 3.0.0(@atcute/lexicons@3.0.0)(typescript@6.0.2)
       '@atcute/lexicons': 3.0.0
       '@atcute/oauth-keyset': 0.1.3(typescript@6.0.2)
-      valibot: 1.5.0(typescript@6.0.2)
+      valibot: 1.6.0(typescript@6.0.2)
     transitivePeerDependencies:
       - typescript
 
@@ -3658,7 +3719,7 @@ snapshots:
 
   '@atcute/util-fetch@2.1.0(typescript@6.0.2)':
     dependencies:
-      valibot: 1.5.0(typescript@6.0.2)
+      valibot: 1.6.0(typescript@6.0.2)
     transitivePeerDependencies:
       - typescript
 
@@ -3678,7 +3739,7 @@ snapshots:
       '@atcute/multibase': 1.2.5
       '@atcute/uint8array': 1.2.1
       nanoid: 6.0.2
-      valibot: 1.5.0(typescript@6.0.2)
+      valibot: 1.6.0(typescript@6.0.2)
     transitivePeerDependencies:
       - '@atcute/cid'
       - typescript
@@ -4165,6 +4226,8 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
+  '@faker-js/faker@10.6.0': {}
+
   '@floating-ui/core@1.8.0':
     dependencies:
       '@floating-ui/utils': 0.2.12
@@ -4597,6 +4660,13 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.0.1': {}
+
+  '@saeris/valicon@0.4.0(@faker-js/faker@10.6.0)(valibot@1.6.0(typescript@6.0.2))(valimock@1.7.3(@faker-js/faker@10.6.0)(valibot@1.6.0(typescript@6.0.2)))':
+    dependencies:
+      valibot: 1.6.0(typescript@6.0.2)
+    optionalDependencies:
+      '@faker-js/faker': 10.6.0
+      valimock: 1.7.3(@faker-js/faker@10.6.0)(valibot@1.6.0(typescript@6.0.2))
 
   '@sindresorhus/is@7.2.0': {}
 
@@ -5289,6 +5359,8 @@ snapshots:
   diacritics@1.3.0: {}
 
   dijkstrajs@1.0.3: {}
+
+  drange@1.1.1: {}
 
   earcut@3.2.4: {}
 
@@ -6047,6 +6119,11 @@ snapshots:
 
   quickselect@3.0.0: {}
 
+  randexp@0.5.3:
+    dependencies:
+      drange: 1.1.1
+      ret: 0.2.2
+
   readable-stream@2.3.8:
     dependencies:
       core-util-is: 1.0.3
@@ -6072,6 +6149,8 @@ snapshots:
   resolve-protobuf-schema@2.1.0:
     dependencies:
       protocol-buffers-schema: 3.6.1
+
+  ret@0.2.2: {}
 
   rolldown@1.2.15:
     dependencies:
@@ -6405,6 +6484,12 @@ snapshots:
   valibot@1.6.0(typescript@6.0.2):
     optionalDependencies:
       typescript: 6.0.2
+
+  valimock@1.7.3(@faker-js/faker@10.6.0)(valibot@1.6.0(typescript@6.0.2)):
+    dependencies:
+      '@faker-js/faker': 10.6.0
+      randexp: 0.5.3
+      valibot: 1.6.0(typescript@6.0.2)
 
   varint@6.0.0: {}
 

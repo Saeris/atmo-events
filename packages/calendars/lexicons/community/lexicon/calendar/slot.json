@@ -1,0 +1,66 @@
+{
+	"lexicon": 1,
+	"id": "community.lexicon.calendar.slot",
+	"defs": {
+		"main": {
+			"type": "record",
+			"description": "A span of time a calendar offers for an event, written by the calendar's owner. Someone asks for it with a community.lexicon.calendar.submission that names it; it is taken once the owner writes a community.lexicon.calendar.listing with status #listed that names it (if two do, the one with the lower record key holds it). Whether a slot is taken is never stored on the slot: it is read from the listings, so the slot record has one writer and no second copy of the truth.",
+			"key": "tid",
+			"record": {
+				"type": "object",
+				"required": ["calendar", "startsAt", "endsAt", "createdAt"],
+				"properties": {
+					"calendar": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The community.lexicon.calendar.calendar this slot belongs to, in the same repository."
+					},
+					"startsAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "When the slot begins. An event fits the slot when it starts no earlier than this."
+					},
+					"endsAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "When the slot ends, later than startsAt. An event fits the slot when it ends no later than this."
+					},
+					"status": {
+						"type": "string",
+						"default": "community.lexicon.calendar.slot#open",
+						"knownValues": [
+							"community.lexicon.calendar.slot#open",
+							"community.lexicon.calendar.slot#closed"
+						],
+						"description": "Whether the slot takes new submissions. Closing a slot does not take a listed event off it."
+					},
+					"name": {
+						"type": "string",
+						"maxLength": 640,
+						"maxGraphemes": 64,
+						"description": "A short label, e.g. \"Thursday quiz night\"."
+					},
+					"description": {
+						"type": "string",
+						"maxLength": 30000,
+						"maxGraphemes": 3000,
+						"description": "What the calendar's owner offers or expects in this slot, shown to people who might ask for it."
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "Client-declared timestamp when the slot was created."
+					}
+				}
+			}
+		},
+		"open": {
+			"type": "token",
+			"description": "The slot takes submissions."
+		},
+		"closed": {
+			"type": "token",
+			"description": "The slot takes no new submissions."
+		}
+	}
+}

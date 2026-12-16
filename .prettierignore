@@ -11,6 +11,11 @@ apps/web/src/lexicon-types/
 apps/web/lexicons/generated/
 apps/web/lexicons/pulled/
 
+# Written by `pnpm generate` in packages/calendars, and compared byte for byte by its tests
+packages/calendars/src/lexicons/
+# Copied unchanged from apps/web/lexicons/pulled
+packages/calendars/lexicons/pulled/
+
 # Globe component: not yet formatted or linted
 apps/web/src/lib/components/globe/
 
