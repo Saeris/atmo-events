@@ -95,7 +95,11 @@ afterAll(async () => {
 	await browser?.close();
 });
 
-describe.skipIf(GROUP_HOSTS.length === 0)('atmo’s groups', () => {
+describe('atmo’s groups', () => {
+	// Skipped, and said so in the run's report, where the setup's own line is easy to miss.
+	if (GROUP_HOSTS.length === 0) {
+		it.skip('at a group host, which the sandbox has none of (e2e/terrarium/README.md)', () => {});
+	}
 	for (const host of GROUP_HOSTS) describeHost(host);
 });
 
