@@ -11,9 +11,10 @@
 // library's key, origin and network, and acts at the group's host through @atmo-dev/groups, as a
 // link does.
 //
-// Kept in shared calendars' own database, keyed by the group, one per group: approving again replaces it and
-// revokes the one it replaced. It lasts while it is used: a group host keeps a grant 90 days from
-// its last refresh, and the row lapses 90 days after its last store, as a member's link does.
+// Kept in shared calendars' own database, keyed by the group, one per group: approving again
+// replaces it and revokes the one it replaced. It lasts while it is used: a group host keeps a
+// grant 90 days from its last refresh, and the row lapses 90 days after its last store, as a
+// member's link does.
 import { env } from 'cloudflare:workers';
 import {
 	MemoryStore,
