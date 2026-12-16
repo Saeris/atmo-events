@@ -6,6 +6,7 @@ import { ensureEventDedupSchema, notDuplicateSql } from './server/event-duplicat
 import { hasParentEventSql, parentEventSql } from './legacy-conference';
 import { DECLARATION_COLLECTION } from './groups/ids';
 import { declaredSource } from './groups/server/declared';
+import { calendarCollections } from './calendars/index-config';
 
 const MAX_CITY_HYDRATION_URIS = 60;
 
@@ -168,8 +169,15 @@ export const config: ContrailConfig = {
  *  and indexes declarations written from then on; `contrail backfill --only records`, run with the same
  *  GROUPS or GROUP_HOST_URL in its shell, catches up older ones. Turning them off again leaves the table unread,
  *  with the groups' own table and index (./groups/server/declared.ts).
- *  Lexicon generation reads `config`, which always has them. */
-export function servedConfig(groups: boolean): ContrailConfig {
+ *  Lexicon generation reads `config`, which always has them.
+ *
+ *  Shared calendars' submissions (./calendars/index-config.ts) only while calendars are on, which
+ *  needs groups, and never in `config`: their lexicon is an unpublished draft, so nothing is
+ *  generated for it. */
+export function servedConfig(groups: boolean, calendars = false): ContrailConfig {
+	if (groups && calendars) {
+		return { ...config, collections: { ...config.collections, ...calendarCollections } };
+	}
 	if (groups) return config;
 	const collections = Object.fromEntries(
 		Object.entries(config.collections).filter(([name]) => name !== 'declaration')

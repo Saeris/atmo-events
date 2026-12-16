@@ -4,6 +4,7 @@ import { createHandler } from '@atmo-dev/contrail/server';
 import { Client } from '@atcute/client';
 import { servedConfig } from '../contrail.config';
 import { groupsEnabled } from '../groups/server/enabled';
+import { calendarsEnabled } from '../calendars/server/enabled';
 import { moderationConfig } from '../moderation/config';
 import { contrailNetwork } from '../atproto/network';
 
@@ -23,7 +24,7 @@ function instance(db: D1Database) {
 	let state = instances.get(db);
 	if (!state) {
 		const contrail = new Contrail({
-			...servedConfig(groupsEnabled()),
+			...servedConfig(groupsEnabled(), calendarsEnabled()),
 			...contrailNetwork(),
 			moderation: moderationConfig(env)
 		});

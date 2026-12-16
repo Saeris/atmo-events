@@ -11,10 +11,14 @@ import { forgetPersonTokens } from '#lib/groups/server/groups.js';
 import { restoreDevTunnelOrigin } from '#lib/atproto/server/origin.js';
 import { gateGroupRoutes } from '#lib/groups/reroute.js';
 import { groupsEnabled } from '#lib/groups/server/enabled.js';
+import { gateCalendarRoutes } from '#lib/calendars/reroute.js';
+import { calendarsEnabled } from '#lib/calendars/server/enabled.js';
 
 // With groups off, their addresses answer as ones this site never had. The reroute hook in hooks.ts
 // does that; it runs in the browser too, so it is told here whether groups are on.
 gateGroupRoutes(groupsEnabled);
+// Likewise shared calendars (lib/calendars/reroute.ts).
+gateCalendarRoutes(calendarsEnabled);
 
 // The library owns OAuth routes, signed cookies, and restoration. Sign-out is answered here.
 export const handle: Handle = async (input) => {

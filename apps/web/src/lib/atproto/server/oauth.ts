@@ -1,7 +1,11 @@
 import { env } from 'cloudflare:workers';
 import { dev } from '$app/env';
 import { PUBLIC_SIGNUP_PDS_URL } from '$app/env/public';
-import { createAtprotoAuth, type AtprotoAuth } from '@svelte-atproto/oauth/server';
+import {
+	createAtprotoAuth,
+	type AtprotoAuth,
+	type DelegatedConfig
+} from '@svelte-atproto/oauth/server';
 import { cloudflareD1Sessions, cloudflareKV } from '@svelte-atproto/oauth/server/stores/cloudflare';
 import { ALLOW_SIGNUP, DEV_PORT, LOGOUT_PATH, REDIRECT_PATH, scopes, signUpPDS } from '../settings';
 import { oauthNetwork } from '../../spaces/server/other-servers';
@@ -10,9 +14,20 @@ import { HOST_SCOPES, LEGACY_BETA_SCOPE } from '../../private-events/scopes';
 import { GROUP_PERSON_SCOPES } from '../../groups/scopes';
 import { groupsEnabled } from '../../groups/server/enabled';
 import { reportPermissions } from '../../moderation/destination.server';
-import { groupLinkClient } from '../../groups/server/link-client';
+import { GROUP_SESSION_SCOPES, groupLinkClient } from '../../groups/server/link-client';
+import { GROUP_SUBMIT_SCOPE, SUBMIT_SCOPES } from '../../calendars/ids';
+import { calendarsEnabled } from '../../calendars/server/enabled';
 
 let auth: AtprotoAuth | undefined;
+
+/** The group link's client. While shared calendars are on, a link also asks to submit the group's
+ *  own events to them, which the host gives only where the approving member's roles allow it: a
+ *  link is kept for posting with or without it (../../groups/server/link-client.ts). */
+function groupLink(): DelegatedConfig | undefined {
+	const link = groupLinkClient();
+	if (!link || !calendarsEnabled()) return link;
+	return { ...link, scope: [...GROUP_SESSION_SCOPES, GROUP_SUBMIT_SCOPE] };
+}
 
 /** Construct lazily: Worker bindings are unavailable during prerender/build. */
 export function getAuth(): AtprotoAuth {
@@ -33,7 +48,10 @@ export function getAuth(): AtprotoAuth {
 			// Private events' guest scope, which groups also ask for, once.
 			...(groupsEnabled()
 				? GROUP_PERSON_SCOPES.filter((scope) => !HOST_SCOPES.includes(scope))
-				: [])
+				: []),
+			// And shared calendars': submitting one's own events, with one's own calendar inbox beside
+			// it, requested at a first submission.
+			...(calendarsEnabled() ? SUBMIT_SCOPES : [])
 		],
 		signupPDS: ALLOW_SIGNUP
 			? (PUBLIC_SIGNUP_PDS_URL ?? signUpPDS[dev ? 'development' : 'production'])
@@ -54,7 +72,7 @@ export function getAuth(): AtprotoAuth {
 		// Signing in as a group, while groups are on: a second client with its own client_id. Its
 		// sessions are kept in the same table, each under the person who approved it, and no cookie
 		// restores one.
-		delegated: groupLinkClient(),
+		delegated: groupLink(),
 		// Callback state stays in KV: a stale read fails one sign-in and cannot damage a grant.
 		// A missing local binding falls back to memory.
 		states: () => (env.OAUTH_STATES ? cloudflareKV(env.OAUTH_STATES, { ttl: 600 }) : undefined)

@@ -92,6 +92,9 @@ declare global {
 			GROUP_HOSTS_BLOCKED?: string;
 			/** How many servers the groups list names; 50 unset. */
 			GROUP_SERVERS_SHOWN?: string;
+			/** 'true' offers shared calendars, where groups are on. Their lexicons are unpublished
+			 *  drafts, so only inside a local sandbox. */
+			CALENDARS?: string;
 		}
 	}
 }
