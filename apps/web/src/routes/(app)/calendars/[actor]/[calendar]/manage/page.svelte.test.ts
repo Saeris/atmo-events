@@ -57,6 +57,7 @@ function page(view: Record<string, unknown>) {
 					},
 					slots: [],
 					queue: [],
+					notesTo: 'atmo',
 					declined: [],
 					listed: [],
 					standing: [],
@@ -265,33 +266,32 @@ describe("a calendar's management page", () => {
 		expect(mixed.match(/kept by atmo/g)).toHaveLength(1);
 	});
 
-	// No group keeps a calendar inbox yet, so atmo holds every note a submitter sends a venue: staff
-	// are told so, never that a note is private from atmo, and offered no inbox to turn on.
+	// Where a venue keeps no calendar inbox, atmo holds every note a submitter sends it: staff are
+	// told so, never that a note is private from atmo, and offered no inbox to turn on here, where
+	// only an administrator's page offers it.
 	it('says in a sentence that atmo holds submitters’ notes, and offers no inbox to turn on', () => {
-		const shown = render(ManagePage, {
-			props: {
-				data: {
-					venue: { did: VENUE, handle: null, name: 'The Hop Yard' },
-					names: {},
-					view: {
-						calendar: { uri: '', rkey: 'main', name: 'Main stage', timezone: null },
-						can: { manageListings: true },
-						slots: [],
-						queue: [],
-						declined: [],
-						listed: [],
-						standing: [],
-						blocked: [],
-						access: null,
-						groupAccess: null
-					}
-				} as never
-			}
-		}).body.replace(/\s+/g, ' ');
+		const shown = page({ notesTo: 'atmo' }).replace(/\s+/g, ' ');
 		expect(shown).toContain(
 			'atmo holds the notes submitters send The Hop Yard, and can read them.'
 		);
-		expect(shown).not.toMatch(/Turn the inbox|Let atmo read|atmo doesn't keep/);
+		expect(shown).not.toMatch(/Turn on the calendar inbox|Let atmo read|atmo doesn't keep/);
+	});
+
+	// With the venue's inbox on, a note there is private from atmo's operator and one atmo holds
+	// isn't: each says which, never more privacy than there is.
+	it('says notes go into the venue’s inbox when it keeps one, and marks each note atmo holds', () => {
+		const shown = page({
+			notesTo: 'inbox',
+			queue: [
+				[queued('a', 'Pub quiz', { message: { text: 'Buzzers.', keptByAtmo: false } })],
+				[queued('b', 'Bingo', { message: { text: 'Balls.', keptByAtmo: true } })]
+			]
+		}).replace(/\s+/g, ' ');
+		expect(shown).toContain(
+			'go into its calendar inbox at the group host, which only The Hop Yard reads'
+		);
+		expect(shown).not.toContain('atmo holds the notes');
+		expect(shown.match(/Note from Rex · kept by atmo/g)).toHaveLength(1);
 	});
 
 	it('says what to do next when nothing waits, from whether others have anything to ask for', () => {

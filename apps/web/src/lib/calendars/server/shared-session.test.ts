@@ -14,6 +14,7 @@ vi.mock('#lib/groups/server/group.js', async (original) => ({
 import {
 	finishAuthorise,
 	readDirectory,
+	sessionOwnInbox,
 	sessionWriter,
 	sharedSessionAvailable
 } from './shared-session';
@@ -151,6 +152,69 @@ describe("the group's directory, read as the group", () => {
 		});
 		// A venue's pages name it by the copy of its public profile kept for visitors.
 		expect(group.storeCachedProfile).toHaveBeenCalledOnce();
+	});
+});
+
+describe("the group's own calendar inbox", () => {
+	const INBOX = `at:space/${VENUE}/community.lexicon.calendar.inbox/self`;
+	const json = (status: number, body: unknown) =>
+		new Response(JSON.stringify(body), {
+			status,
+			headers: { 'content-type': 'application/json' }
+		});
+
+	/** A group host as the group's session reaches it, with the space it keeps, if any. */
+	function host(kept: { policy: Record<string, unknown> } | null) {
+		const asked: { path: string; body?: unknown }[] = [];
+		const handle = async (pathname: string, init: RequestInit) => {
+			const path = pathname.split('?')[0]!;
+			const body = init.body ? (JSON.parse(String(init.body)) as unknown) : undefined;
+			asked.push({ path, ...(body ? { body } : {}) });
+			if (path === '/xrpc/com.atproto.space.createSpace') {
+				if (kept) return json(400, { error: 'SpaceAlreadyExists' });
+				kept = { policy: (body as { policy: Record<string, unknown> }).policy };
+				return json(200, { space: INBOX });
+			}
+			if (path === '/xrpc/com.atproto.space.getSpace') {
+				return kept
+					? json(200, { space: INBOX, policy: { publicRead: false, ...kept.policy } })
+					: json(400, { error: 'SpaceNotFound' });
+			}
+			return json(404, { error: 'XRPCNotSupported' });
+		};
+		return { asked, handle };
+	}
+
+	// Anyone must be able to write in it, and nobody but the group read it, or a note to the venue
+	// would reach other submitters, or none would arrive at all.
+	it('is made under the policy that lets anyone write in it and only the group read it', async () => {
+		const at = host(null);
+		const inbox = sessionOwnInbox(at.handle, VENUE);
+		expect(await inbox.takes()).toBeNull();
+		expect(await inbox.open()).toBe(true);
+		expect(at.asked.find((call) => call.path.endsWith('createSpace'))?.body).toEqual({
+			spaceType: 'community.lexicon.calendar.inbox',
+			skey: 'self',
+			policy: { $type: 'com.atproto.memberspace.policy', publicWrite: true }
+		});
+		expect(await inbox.takes()).toEqual([
+			'community.lexicon.calendar.decline',
+			'community.lexicon.calendar.note'
+		]);
+	});
+
+	it('is used as it is when made before, and never when anyone may read it, or not write in it', async () => {
+		const made = { $type: 'com.atproto.memberspace.policy', publicWrite: true };
+		expect(await sessionOwnInbox(host({ policy: made }).handle, VENUE).open()).toBe(true);
+		for (const policy of [
+			{ ...made, publicRead: true },
+			{ ...made, publicWrite: false },
+			{ $type: 'com.atproto.personalspace.policy' }
+		]) {
+			const inbox = sessionOwnInbox(host({ policy }).handle, VENUE);
+			expect(await inbox.open(), JSON.stringify(policy)).toBe(false);
+			expect(await inbox.takes()).toBeNull();
+		}
 	});
 });
 

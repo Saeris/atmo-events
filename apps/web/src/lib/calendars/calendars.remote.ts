@@ -348,6 +348,11 @@ export const redeemInvite = command(v.object({ code: INVITE_CODE }), async ({ co
 	return run(found.group, { type: 'redeemInvite', code });
 });
 
+/** Turns on the group's own calendar inbox, made as the group at its host. */
+export const openCalendarInbox = command(v.object({ group: did }), async ({ group }) =>
+	run(group, { type: 'openInbox' })
+);
+
 export const endSharedSession = command(v.object({ group: did }), async ({ group }) =>
 	run(group, { type: 'endSharedSession' })
 );

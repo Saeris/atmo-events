@@ -41,15 +41,18 @@ import { guardedSession, oauthNetwork } from '#lib/spaces/server/other-servers.j
 import { spaceRecordUri } from '#lib/spaces/uri.js';
 import {
 	calendarInbox,
+	grantsInboxRead,
 	grantsInboxWrites,
 	grantsMembershipWrites,
+	grantsOwnInbox,
 	SHARED_CALLBACK_PATH,
 	SHARED_CLIENT_METADATA_PATH,
 	SHARED_SESSION_SCOPE,
 	VENUE_COLLECTIONS
 } from '../ids';
-import type { GroupDirectory, VenueInbox, VenueSession, VenueWriter } from './deps';
+import type { GroupDirectory, OwnInbox, VenueInbox, VenueSession, VenueWriter } from './deps';
 import { calendarsEnabled } from './enabled';
+import { inboxRecordsFrom, isInboxPolicy } from './inbox-space';
 import { publicRepos } from './repos';
 import { calendarsDb } from './calendars-db';
 import { TABLES } from './schema';
@@ -359,6 +362,44 @@ export function sessionInbox(handle: XrpcHandle, group: string): VenueInbox {
 	};
 }
 
+/** The group's own calendar inbox, as the group: made under the policy the inbox lexicon asks for,
+ *  and read with a credential its host gives the group on a delegation the group signs. Both hosts
+ *  give that delegation only while the member who approved the session reads the space themselves,
+ *  which their roles' group-wide space permissions decide, so the host's `admin` role reads it and
+ *  a role without space permissions doesn't. */
+export function sessionOwnInbox(handle: XrpcHandle, group: string): OwnInbox {
+	const space = calendarInbox(group);
+	const takes = async () => {
+		let found: Record<string, unknown>;
+		try {
+			found = await xrpc(handle, 'com.atproto.space.getSpace', { query: { space } });
+		} catch (e) {
+			if (e instanceof XrpcError && e.error === 'SpaceNotFound') return null;
+			throw e;
+		}
+		return isInboxPolicy(found.policy) ? [NSID.decline, NSID.note] : null;
+	};
+	return {
+		async open() {
+			try {
+				await xrpc(handle, 'com.atproto.space.createSpace', {
+					body: {
+						spaceType: NSID.inbox,
+						skey: 'self',
+						policy: { $type: 'com.atproto.memberspace.policy', publicWrite: true }
+					}
+				});
+				console.info(`[calendars] ${group} made its calendar inbox`);
+			} catch (e) {
+				if (!(e instanceof XrpcError && e.error === 'SpaceAlreadyExists')) throw e;
+			}
+			return (await takes()) !== null;
+		},
+		takes,
+		records: (writers) => inboxRecordsFrom({ handle, context: 'group-session' }, space, writers)
+	};
+}
+
 /** The group as @atmo-dev/groups acts as it, at the host the session was approved at, which is
  *  still the group's host: null when it is not, or not one this site asks, as a link is used only
  *  then (lib/groups/server/group.ts `linkStillAtHost`). */
@@ -420,6 +461,10 @@ export async function sharedSession(group: string): Promise<VenueSession | null>
 		inbox: grantsInboxWrites(row.scope, [NSID.decline, NSID.note], true)
 			? sessionInbox(handle, group)
 			: null,
+		ownInbox:
+			grantsOwnInbox(row.scope, group, ['create']) && grantsInboxRead(row.scope, group, group)
+				? sessionOwnInbox(handle, group)
+				: null,
 		end: () => endSharedSession(group)
 	};
 }

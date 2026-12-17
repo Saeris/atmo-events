@@ -21,7 +21,6 @@ import { groups } from '#lib/groups/server/groups.js';
 import { groupSession } from '#lib/groups/server/sign-in.js';
 import { errorKind, xrpc, XrpcError } from '#lib/groups/server/xrpc.js';
 import type { CallerSession } from '#lib/private-events/server/caller.js';
-import { credentialSpaceReader, isSpaceAccessDenied } from '#lib/spaces/server/space-read.js';
 import {
 	calendarInbox,
 	grantsInboxRead,
@@ -31,6 +30,7 @@ import {
 } from '../ids';
 import { SUBMISSION_INDEX } from '../index-config';
 import type { AccountActs, CalendarDeps, InboxReader, Index, PersonActs } from './deps';
+import { inboxRecordsFrom, isInboxPolicy } from './inbox-space';
 import { inboxBacked } from './inboxes';
 import { publicRepos } from './repos';
 import { calendarsDb } from './calendars-db';
@@ -197,18 +197,10 @@ function accountActs(
 			} catch (e) {
 				if (!(e instanceof XrpcError && e.error === 'SpaceAlreadyExists')) throw e;
 			}
-			// One made before by something else under the same type is used only if anyone may write
-			// in it and nobody but its owner reads it, as the inbox lexicon says.
 			const found = await xrpc(handle, 'com.atproto.space.getSpace', {
 				query: { space: calendarInbox(did) }
 			});
-			const policy = found.policy as
-				{ $type?: unknown; publicRead?: unknown; publicWrite?: unknown } | undefined;
-			return (
-				policy?.$type === 'com.atproto.memberspace.policy' &&
-				policy.publicWrite === true &&
-				policy.publicRead !== true
-			);
+			return isInboxPolicy(found.policy);
 		},
 		async writeInbox(account, collection, record) {
 			const answer = await xrpc(handle, 'com.atproto.space.createRecord', {
@@ -226,26 +218,20 @@ function accountActs(
 export function inboxReader(caller: CallerSession): InboxReader {
 	return {
 		async records(account, from) {
-			if (from.length === 0 || !grantsInboxRead(caller.scope, account, caller.did)) return [];
-			const space = calendarInbox(account);
-			const reader = credentialSpaceReader(caller);
-			try {
-				const writers = (await reader.writers(space)).filter(
-					(writer) => !writer.empty && from.includes(writer.did)
-				);
-				const lists = await Promise.all(
-					writers.flatMap(({ did: repo }) =>
-						[NSID.decline, NSID.note].map((collection) => reader.list({ space, repo, collection }))
-					)
-				);
-				return lists.flatMap(({ records }) => records.map(({ uri, value }) => ({ uri, value })));
-			} catch (e) {
-				// Not theirs to read, or not there.
-				if (isSpaceAccessDenied(e)) return [];
-				throw e;
-			}
+			if (!grantsInboxRead(caller.scope, account, caller.did)) return [];
+			return inboxRecordsFrom(caller, calendarInbox(account), from);
 		}
 	};
+}
+
+/** A group's own calendar inbox read as the group, through its shared session, for someone the
+ *  caller has let see the group's submissions; `null` where it has no shared session, or one that
+ *  can't read its inbox. */
+export async function groupInboxReader(group: string): Promise<InboxReader | null> {
+	const inbox = (await sharedSession(group))?.ownInbox;
+	return inbox
+		? { records: async (account, from) => (account === group ? inbox.records(from) : []) }
+		: null;
 }
 
 /** The group at its host's origin, as a person's own acts there take it: only at a group host
@@ -292,11 +278,13 @@ export async function groupActs(groupDid: string, personDid: string): Promise<Ac
 	return accountActs(groupDid, writer.handle, scope, false);
 }
 
-/** No group keeps a calendar inbox yet: the group host this was built with kept them with methods
- *  of its own, since retired for a space under `com.atproto.memberspace.policy` that anyone may
- *  write in. Until that shape is read here, a group's answers and notes are held by the app. */
-async function groupInbox(): Promise<string[] | null> {
-	return null;
+/** What a group's calendar inbox takes, asked of its host as the group, through its shared session:
+ *  only the group may ask whether it keeps one, since the space is read by nobody else. A group
+ *  with no shared session here, or a person, keeps none as far as this site can tell, and answers
+ *  to it are held by the app. */
+async function groupInbox(account: string): Promise<string[] | null> {
+	const inbox = (await sharedSession(account))?.ownInbox;
+	return inbox ? inbox.takes() : null;
 }
 
 export function liveDeps(): CalendarDeps {

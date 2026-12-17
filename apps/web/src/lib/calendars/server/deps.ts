@@ -65,6 +65,21 @@ export interface VenueInbox {
 	list(inbox: string, collection: string): Promise<Ref<unknown>[]>;
 }
 
+/** The group's own calendar inbox, made and read as the group, where submitters' notes to it and
+ *  owners' declines of its own submissions arrive. Read only after the app's own rule check: the
+ *  host lets the group read all of it. */
+export interface OwnInbox {
+	/** Makes it if it isn't there, and says whether one is there that anyone may write in and only
+	 *  the group reads, as the inbox lexicon says. */
+	open(): Promise<boolean>;
+	/** The collections it takes, a decline and a note, when it is such an inbox; `null` when there is
+	 *  none, or it is of another kind. Throws when it can't be asked. */
+	takes(): Promise<string[] | null>;
+	/** Every decline and note in it written by one of `writers`, by their URIs in the space. Throws
+	 *  when it can't be read. */
+	records(writers: readonly string[]): Promise<Ref<unknown>[]>;
+}
+
 /** A group's shared session, as the calendar code sees it: never the session itself. */
 export interface VenueSession {
 	/** Who approved it, and when. */
@@ -77,6 +92,8 @@ export interface VenueSession {
 	/** Present when its host granted writing declines and notes into other accounts' calendar
 	 *  inboxes and reading them back, which only a host that lets a group write elsewhere does. */
 	readonly inbox: VenueInbox | null;
+	/** Present when its host granted making the group's own calendar inbox and reading it. */
+	readonly ownInbox: OwnInbox | null;
 	/** Revokes it at the group's host and forgets it here. */
 	end(): Promise<void>;
 }
@@ -176,11 +193,9 @@ export interface Inboxes {
 		note?: string;
 	}): Promise<boolean>;
 	/** Submitters' notes to the owner of the calendar `submissions` were made to, by submission:
-	 *  what `reader`, one of its staff, reads in the owner's inbox, and what the app holds. */
-	messages(
-		submissions: readonly Ref<SubmissionRecord>[],
-		reader: InboxReader | null
-	): Promise<Map<string, Note>>;
+	 *  what the owner's own inbox holds, read as the owner, and what the app holds. Only for someone
+	 *  the rules let answer those submissions, which the caller decides first. */
+	messages(submissions: readonly Ref<SubmissionRecord>[]): Promise<Map<string, Note>>;
 	/** Sends `account`'s note about its submission to the calendar's owner. */
 	saveMessage(row: {
 		submission: string;

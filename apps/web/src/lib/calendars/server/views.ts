@@ -54,7 +54,8 @@ import type {
 	GroupDirectory,
 	InboxReader,
 	Kept,
-	Note
+	Note,
+	OwnInbox
 } from './deps';
 import { factsOf } from './facts';
 import {
@@ -165,6 +166,8 @@ export type VenueAccess =
 			manageMembers: boolean;
 			/** Who approved the shared session, and when. */
 			approved: { by: string; at: string };
+			/** The group's own calendar inbox, where the approval lets atmo make and read it. */
+			ownInbox: OwnInbox | null;
 	  }
 	| { state: 'notSetUp' }
 	| { state: 'unavailable' };
@@ -179,7 +182,8 @@ export async function venueAccess(deps: CalendarDeps, did: string): Promise<Venu
 			group,
 			directory,
 			manageMembers: session.manageMembers,
-			approved: { by: session.authorisedBy, at: session.authorisedAt }
+			approved: { by: session.authorisedBy, at: session.authorisedAt },
+			ownInbox: session.ownInbox
 		};
 	} catch (e) {
 		console.warn(`[calendars] ${did}: the group could not be read through its shared session:`, e);
@@ -331,6 +335,21 @@ export interface VenueView {
 	joinPolicy: string | null;
 	/** Administrators only: who approved atmo running these calendars, and when. */
 	approved: { by: string; at: string } | null;
+	/** Administrators only: the group's own calendar inbox, `on` when it keeps one that anyone may
+	 *  write in and only it reads; `approveAgain` when the approval doesn't let atmo make or read
+	 *  one; `unknown` when its host couldn't be asked. */
+	inbox: 'on' | 'off' | 'approveAgain' | 'unknown' | null;
+}
+
+/** Where the group's own calendar inbox stands, asked of its host as the group. */
+async function inboxState(inbox: OwnInbox | null): Promise<NonNullable<VenueView['inbox']>> {
+	if (!inbox) return 'approveAgain';
+	try {
+		return (await inbox.takes()) ? 'on' : 'off';
+	} catch (e) {
+		console.warn(`[calendars] a group's calendar inbox could not be asked about:`, e);
+		return 'unknown';
+	}
 }
 
 export async function venueView(
@@ -372,7 +391,8 @@ export async function venueView(
 		calendarGrants: {},
 		counts,
 		joinPolicy: null,
-		approved: null
+		approved: null,
+		inbox: null
 	};
 	if (access.state !== 'ready' || !viewer || !isMember(access.group, viewer)) return base;
 	const { group, directory } = access;
@@ -418,6 +438,7 @@ export async function venueView(
 		),
 		joinPolicy: directory.joinPolicy,
 		approved: isAdministrator(group, viewer) ? access.approved : null,
+		inbox: isAdministrator(group, viewer) ? await inboxState(access.ownInbox) : null,
 		invites: invites.map(({ id, invite }) => ({
 			id,
 			roles: invite.roles,
@@ -586,6 +607,9 @@ export interface ManageView {
 	slots: (SlotSummary & { heldBy: string | null })[];
 	/** Waiting submissions, each series made together as one group, in the order they were made. */
 	queue: QueueEntry[][];
+	/** Where submitters' notes to the owner go now, for those who answer submissions here: its own
+	 *  calendar inbox, or atmo. */
+	notesTo: 'inbox' | 'atmo';
 	/** Submissions staff declined, which only they and each submitter see, and atmo for those it
 	 *  holds. */
 	declined: ({
@@ -605,13 +629,13 @@ export interface ManageView {
 }
 
 /** `null` when the calendar isn't there, `'forbidden'` for someone who may run no part of it.
- *  `reader`: the viewer's own access to the venue's calendar inbox, where submitters' notes go. */
+ *  Submitters' notes, from the venue's own calendar inbox or held by the app, only for a viewer who
+ *  answers submissions here. */
 export async function manageView(
 	deps: CalendarDeps,
 	did: string,
 	rkey: string,
-	viewer: string,
-	reader: InboxReader | null = null
+	viewer: string
 ): Promise<ManageView | 'forbidden' | 'notSetUp' | null> {
 	const uri = calendarUri(did, rkey);
 	const found = (await calendarsOf(deps, did)).find((calendar) => calendar.uri === uri);
@@ -647,15 +671,16 @@ export async function manageView(
 	let queue: QueueEntry[][] = [];
 	let listed: ListedEntry[] = [];
 	let declined: ManageView['declined'] = [];
+	let notesTo: ManageView['notesTo'] = 'atmo';
 	if (can.manageListings) {
 		const waiting = waitingFor(loaded);
 		const told = (loaded.state.submissions ?? []).filter((s) =>
 			(loaded.state.declined ?? []).includes(s.uri)
 		);
 		const authors = [...new Set(waiting.map((s) => s.uri.split('/')[2] ?? ''))];
-		const [events, messages, cards, reaching] = await Promise.all([
+		const [events, messages, cards, reaching, inbox] = await Promise.all([
 			deps.index.events(waiting.map((s) => s.value.event)),
-			deps.inboxes.messages(waiting, reader),
+			deps.inboxes.messages(waiting),
 			deps.index.cards([
 				...waiting.map((s) => s.value.event),
 				...told.map((s) => s.value.event),
@@ -665,8 +690,10 @@ export async function manageView(
 				authors.map(
 					async (author) => [author, await deps.inboxes.reachesSubmitter(did, author)] as const
 				)
-			).then((each) => new Map(each))
+			).then((each) => new Map(each)),
+			inboxState(access.ownInbox)
 		]);
+		notesTo = inbox === 'on' ? 'inbox' : 'atmo';
 		const kept = new Map(loaded.declines.map((d) => [d.submission, d.keptByAtmo]));
 		declined = told.map((submission) => ({
 			submission: submission.uri,
@@ -723,6 +750,7 @@ export async function manageView(
 				heldBy: holderOf(loaded.state, slot.uri)?.value.event ?? null
 			})),
 		queue,
+		notesTo,
 		declined,
 		listed,
 		standing: can.manageListings

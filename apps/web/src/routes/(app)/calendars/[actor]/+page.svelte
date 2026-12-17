@@ -10,7 +10,8 @@
 	import InviteLinks from '#lib/calendars/components/InviteLinks.svelte';
 	import Notice from '#lib/calendars/components/Notice.svelte';
 	import Status from '#lib/calendars/components/Status.svelte';
-	import { endSharedSession } from '#lib/calendars/calendars.remote.js';
+	import { isHttpError } from '@sveltejs/kit';
+	import { endSharedSession, openCalendarInbox } from '#lib/calendars/calendars.remote.js';
 	import { formatWhen } from '#lib/calendars/format.js';
 	import { nameOf } from '#lib/calendars/names.js';
 	import { roleSentence } from '#lib/calendars/roles.js';
@@ -72,6 +73,24 @@
 		await invalidateAll();
 		done =
 			'Stopped. atmo no longer changes these calendars; what is published stays. An administrator can approve again here.';
+	}
+
+	/** Why turning the inbox on didn't work, in the server's words. */
+	let inboxProblem: string | null = $state(null);
+	let opening = $state(false);
+
+	async function openInbox() {
+		opening = true;
+		inboxProblem = null;
+		try {
+			await openCalendarInbox({ group: data.venue.did });
+			await invalidateAll();
+			done = `${venue}'s calendar inbox is on.`;
+		} catch (e) {
+			inboxProblem = isHttpError(e) ? e.body.message : 'That did not work. Try again.';
+		} finally {
+			opening = false;
+		}
 	}
 </script>
 
@@ -345,6 +364,47 @@
 					<Button size="sm" variant="ghost" onclick={() => (stopping = true)}
 						>Stop atmo running these calendars</Button
 					>
+				</div>
+				<!-- Where private answers to the group go: lib/calendars/server/inboxes.ts. -->
+				<div
+					class="border-base-200 dark:border-base-800 mt-5 border-t pt-4"
+					role="group"
+					aria-labelledby="inbox-heading"
+				>
+					<h3 id="inbox-heading" class="text-base-900 dark:text-base-50 text-sm font-semibold">
+						Calendar inbox: {view.inbox === 'on'
+							? 'on'
+							: view.inbox === 'unknown'
+								? 'unknown'
+								: 'off'}
+					</h3>
+					<p class="text-base-600 dark:text-base-400 mt-1 text-sm">
+						{#if view.inbox === 'on'}
+							Notes that submitters send {venue}, and venues' declines of the events {venue} submits,
+							go into its own calendar inbox at the group host, which anyone can write in and only
+							{venue} reads. atmo reads it as the group, and shows each note only to the people whose
+							roles let them answer it.
+						{:else if view.inbox === 'unknown'}
+							The group host couldn't say just now whether {venue} keeps a calendar inbox.
+						{:else}
+							atmo keeps the notes that submitters send {venue}, and venues' declines of the events
+							{venue} submits, and can read them. With the inbox on, they go into {venue}'s own
+							calendar inbox at the group host instead, which anyone can write in and only {venue}
+							reads.
+						{/if}
+					</p>
+					{#if view.inbox === 'off'}
+						<div class="mt-3">
+							<Button size="sm" variant="secondary" disabled={opening} onclick={openInbox}
+								>Turn on the calendar inbox</Button
+							>
+						</div>
+					{:else if view.inbox === 'approveAgain'}
+						<p class="text-base-600 dark:text-base-400 mt-2 text-sm">
+							This approval doesn't let atmo make the inbox or read it. Approve again to let it.
+						</p>
+					{/if}
+					{#if inboxProblem}<Notice kind="problem" class="mt-3">{inboxProblem}</Notice>{/if}
 				</div>
 			</section>
 		{/if}

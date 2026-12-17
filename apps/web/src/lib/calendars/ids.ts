@@ -38,9 +38,19 @@ export function calendarInbox(did: string): string {
  *  can go there; a server without spaces drops it, and answers are then held by the app. */
 export const OWN_INBOX_SCOPE = `space:${NSID.inbox}?authority=self&skey=self&action=read&manage=create`;
 
+/** A submitter's notes to the owners of the calendars it submits to, written into each owner's
+ *  calendar inbox, in its own repo there: the note write of
+ *  `community.lexicon.calendar.authSubmitToCalendars`, asked for by its collection as the
+ *  venue's are. Without it, notes are held by the app. */
+export const NOTE_TO_OWNER_SCOPE = `space:${NSID.inbox}?authority=*&collection=${NSID.note}&action=create`;
+
 /** What a person is asked for at their first submission: writing their submissions, which is all
- *  that is required, and their own inbox beside it. */
-export const SUBMIT_SCOPES: readonly string[] = [SUBMIT_SCOPE, OWN_INBOX_SCOPE];
+ *  that is required, their own inbox, and their notes into owners' inboxes beside it. */
+export const SUBMIT_SCOPES: readonly string[] = [
+	SUBMIT_SCOPE,
+	OWN_INBOX_SCOPE,
+	NOTE_TO_OWNER_SCOPE
+];
 
 /** The shared session's declines and notes into other accounts' calendar inboxes, and reading
  *  back its own there: the inbox writes of `community.lexicon.calendar.authManageCalendars`,
@@ -131,7 +141,8 @@ export const VENUE_COLLECTIONS = [
 
 /** What the shared session asks for: the venue's records, the group's meta and members spaces read
  *  as the group (its join policy, roles and memberships), writing memberships, which redeeming an
- *  invite needs, and the inbox writes. The group host narrows it to what the approving
+ *  invite needs, the inbox writes, and making and reading the group's own calendar inbox, as a
+ *  person's own sign-in is asked for theirs. The group host narrows it to what the approving
  *  administrator's roles allow, so their role must carry these writes for the session to make
  *  them. */
 export const SHARED_SESSION_SCOPE = [
@@ -140,7 +151,8 @@ export const SHARED_SESSION_SCOPE = [
 	GROUP_META_READ_SCOPE,
 	GROUP_MEMBERS_READ_SCOPE,
 	GROUP_MANAGE_MEMBERS_SCOPE,
-	VENUE_INBOX_SCOPE
+	VENUE_INBOX_SCOPE,
+	OWN_INBOX_SCOPE
 ].join(' ');
 
 /** Whether a scope granted to `group`'s session lets it let people in and change their roles, as

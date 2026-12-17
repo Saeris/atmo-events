@@ -108,7 +108,8 @@ export interface Fake {
 	 *  `at:space/<account>/<inbox type>/self/<writer>/<collection>/<rkey>`. */
 	inboxRecords: Map<string, Record<string, unknown>>;
 	/** What each group's calendar inbox takes (`groupInbox`); `null` for every group while `host`
-	 *  is false, the default, as the app has it live. */
+	 *  is false, the default, as for a group with no shared session. While it is true the venue's
+	 *  session may make and read its own inbox (`ownInbox`). */
 	advertising: { host: boolean; accounts: Map<string, string[]> };
 	/** Reads calendar inboxes as the host would let `did`: here, every record in them. */
 	reader(did: string): InboxReader;
@@ -229,6 +230,21 @@ export function fakeVenue(
 							writeInbox(VENUE, account, collection, record),
 						list: async (account: string, collection: string) =>
 							inInbox(account, VENUE).filter((ref) => ref.uri.includes(`/${collection}/`))
+					}
+				: null;
+		},
+		// The venue's own inbox, at a host that keeps one: turning it on makes it take declines and
+		// notes, and reading it reads every record there.
+		get ownInbox() {
+			return advertising.host
+				? {
+						open: async () => {
+							advertising.accounts.set(VENUE, [NSID.decline, NSID.note]);
+							return true;
+						},
+						takes: async () => advertising.accounts.get(VENUE) ?? null,
+						records: async (writers: readonly string[]) =>
+							writers.flatMap((writer) => inInbox(VENUE, writer))
 					}
 				: null;
 		},

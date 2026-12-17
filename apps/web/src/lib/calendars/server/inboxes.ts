@@ -6,7 +6,9 @@
 //   submitter has an inbox: a person's the app made through their own sign-in (./state.ts), or a
 //   group's that takes them (`groupInbox`).
 // - A submitter's note goes into the owner's inbox when its sign-in may write notes and the
-//   owner's inbox takes them.
+//   owner's inbox takes them. Staff read it there as the owner, through its shared session, once
+//   the rules have let them answer the submission: the host lets the owner read its whole inbox,
+//   and its member list is never kept in step with staff.
 //
 // Every read merges both. What is read from an inbox counts only from the side the package's rules
 // believe (`countsInInbox`), since anyone may write there: anything else is ignored, never shown.
@@ -30,8 +32,9 @@ export interface InboxSeams {
 	held: HeldInboxes;
 	/** The owner's shared session. */
 	venue(group: string): Promise<VenueSession | null>;
-	/** The collections a group's calendar inbox takes; null where it keeps none, or it isn't a
-	 *  group. A person's inbox is the one the app made for them (`held`). */
+	/** The collections a group's calendar inbox takes, read as the group through its shared session;
+	 *  null where it keeps none, it has no shared session, or it isn't a group. A person's inbox is
+	 *  the one the app made for them (`held`). */
 	groupInbox(account: string): Promise<string[] | null>;
 	now(): Date;
 }
@@ -170,16 +173,17 @@ export function inboxBacked(seams: InboxSeams): Inboxes {
 			return held.decline({ ...row, ...(noted ? { note: undefined } : {}) });
 		},
 
-		async messages(submissions, reader) {
+		async messages(submissions) {
 			const kept = await held.messages(submissions.map((submission) => submission.uri));
 			const found = new Map<string, Note>(
 				[...kept].map(([uri, text]) => [uri, { text, keptByAtmo: true }])
 			);
 			const owner = submissions[0] ? authorOf(submissions[0].value.calendar) : undefined;
-			if (!reader || !owner) return found;
+			const inbox = owner ? (await seams.venue(owner))?.ownInbox : null;
+			if (!inbox) return found;
 			// Only the authors of the submissions can write about them to the owner.
 			const authors = [...new Set(submissions.flatMap((s) => authorOf(s.uri) ?? []))];
-			const read = believed(await reader.records(owner, authors), submissions);
+			const read = believed(await inbox.records(authors), submissions);
 			for (const [uri, text] of latestNotes(read)) {
 				if (!found.has(uri)) found.set(uri, { text, keptByAtmo: false });
 			}

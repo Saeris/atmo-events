@@ -353,9 +353,15 @@
 					Declining publishes nothing: only the submitter is told, and to everyone else it looks
 					unanswered.
 				</p>
-				<!-- Groups keep no calendar inbox yet (lib/calendars/server/live.ts `groupInbox`). -->
+				<!-- Where notes go: lib/calendars/server/inboxes.ts. -->
 				<p class="{cardBox} text-base-700 dark:text-base-300 mb-4 text-sm">
-					atmo holds the notes submitters send {data.venue.name}, and can read them.
+					{#if view.notesTo === 'inbox'}
+						The notes submitters send {data.venue.name} go into its calendar inbox at the group host,
+						which only {data.venue.name} reads: atmo reads them there for those who answer submissions.
+						A note marked "kept by atmo" was sent where atmo holds it, and atmo can read it.
+					{:else}
+						atmo holds the notes submitters send {data.venue.name}, and can read them.
+					{/if}
 				</p>
 				{#if waiting.length === 0}
 					<div
@@ -745,7 +751,10 @@
 		{#if entry.message}
 			<figure>
 				<figcaption class="text-base-600 dark:text-base-400 text-xs font-medium">
-					Note from {nameOf(data.names, entry.author)}
+					Note from {nameOf(data.names, entry.author)}{view.notesTo === 'inbox' &&
+					entry.message.keptByAtmo
+						? ' · kept by atmo'
+						: ''}
 				</figcaption>
 				<blockquote
 					class="border-base-300 dark:border-base-700 text-base-800 dark:text-base-200 mt-1 border-l-2 pl-3"

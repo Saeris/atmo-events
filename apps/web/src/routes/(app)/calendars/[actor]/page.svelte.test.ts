@@ -72,6 +72,7 @@ function page(
 					counts: { [MAIN]: { openSlots: 2, waiting: you ? 1 : null } },
 					joinPolicy: 'approval',
 					approved: null,
+					inbox: null,
 					...view
 				}
 			} as never
@@ -127,6 +128,25 @@ describe("a venue's page", () => {
 		expect(page(null, { calendars: [] })).toContain(
 			"The Hop Yard hasn't published any calendars yet."
 		);
+	});
+
+	// Where private answers to the group go is the administrator's to set, so it is said to them
+	// plainly: atmo keeps them and can read them, or the group's own inbox does.
+	it('tells an administrator whether the calendar inbox is on, and offers to turn it on only while it is off', () => {
+		const admin = member(['admin'], [], { administrator: true });
+		const off = page(admin, { inbox: 'off' }).replace(/\s+/g, ' ');
+		expect(off).toContain('Calendar inbox: off');
+		expect(off).toContain('atmo keeps the notes that submitters send The Hop Yard');
+		expect(off).toContain('Turn on the calendar inbox');
+		const on = page(admin, { inbox: 'on' }).replace(/\s+/g, ' ');
+		expect(on).toContain('Calendar inbox: on');
+		expect(on).toContain('which anyone can write in and only The Hop Yard reads');
+		expect(on).not.toContain('Turn on the calendar inbox');
+		expect(page(admin, { inbox: 'approveAgain' })).toContain(
+			"This approval doesn't let atmo make the inbox or read it."
+		);
+		// Staff don't see it at all.
+		expect(page(member(['staff'], [t('manageListings')]))).not.toContain('Calendar inbox');
 	});
 
 	it('shows a visitor only the calendars, without members or roles', () => {

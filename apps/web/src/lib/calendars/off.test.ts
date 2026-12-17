@@ -11,6 +11,7 @@ import {
 	grantsMembershipWrites,
 	grantsOwnInbox,
 	grantsSubmissionWrites,
+	NOTE_TO_OWNER_SCOPE,
 	OWN_INBOX_SCOPE,
 	SHARED_SESSION_SCOPE,
 	SUBMIT_SCOPE,
@@ -131,12 +132,24 @@ describe('with calendars off', () => {
 		expect(batch).not.toHaveBeenCalled();
 	});
 
+	// Whether a group keeps a calendar inbox is asked as the group, through its shared session: off,
+	// there is none, so no group host is asked and nothing is read to find one.
+	it('no group is asked whether it keeps a calendar inbox', async () => {
+		const prepare = vi.fn();
+		Object.assign(env, { GROUP_HOST_URL: 'https://host.example', CALENDARS_DB: { prepare } });
+		const { sharedSession } = await import('./server/shared-session');
+		expect(await sharedSession('did:plc:venue')).toBeNull();
+		expect(prepare).not.toHaveBeenCalled();
+	});
+
 	it('a person is asked for nothing of calendars, and a group link for what it was', async () => {
 		const config = await authConfig({ GROUP_HOST_URL: 'https://host.example' });
 		expect(scopesOf(config.scope).filter((scope) => scope.includes('calendar.submission'))).toEqual(
 			[]
 		);
 		expect(scopesOf(config.scope)).not.toContain(OWN_INBOX_SCOPE);
+		expect(scopesOf(config.scope)).not.toContain(NOTE_TO_OWNER_SCOPE);
+		expect(scopesOf(config.scope).filter((scope) => scope.includes('calendar.inbox'))).toEqual([]);
 		expect(config.delegated?.scope).toEqual(GROUP_SESSION_SCOPES);
 	});
 });
@@ -167,12 +180,17 @@ describe('the permissions', () => {
 
 	// An owner's answer can go into a person's inbox only once the person has one, and only the
 	// person may make it, so it is asked for when they first submit, beside the one write
-	// submitting needs. No group keeps an inbox yet, so nothing more of anyone's inbox is asked.
-	it("ask a submitter, beside that, to make and read their own calendar inbox, and nothing else of anyone's inbox", () => {
+	// submitting needs; and their notes go into an owner's inbox, which they may write in and never
+	// read, so nothing more of anyone else's inbox is asked.
+	it("ask a submitter, beside that, to make and read their own calendar inbox and write notes into owners', and nothing else of anyone's inbox", () => {
 		expect(SUBMIT_SCOPES).toEqual([
 			SUBMIT_SCOPE,
-			'space:community.lexicon.calendar.inbox?authority=self&skey=self&action=read&manage=create'
+			'space:community.lexicon.calendar.inbox?authority=self&skey=self&action=read&manage=create',
+			'space:community.lexicon.calendar.inbox?authority=*&collection=community.lexicon.calendar.note&action=create'
 		]);
+		expect(grantsInboxWrites(NOTE_TO_OWNER_SCOPE, [NSID.note])).toBe(true);
+		expect(grantsInboxWrites(NOTE_TO_OWNER_SCOPE, [NSID.decline])).toBe(false);
+		expect(grantsInboxRead(NOTE_TO_OWNER_SCOPE, 'did:plc:venue', 'did:plc:me')).toBe(false);
 	});
 
 	it("ask the shared session for the venue's records, the standing that says who may submit among them, and members, never a submitter's submissions or events", () => {
@@ -195,13 +213,20 @@ describe('the permissions', () => {
 	});
 
 	// The venue's answers go into submitters' inboxes as the venue, and it must read back its own
-	// declines there, or it would answer a submission twice. It never reads anyone's inbox whole,
-	// nor writes anything else there.
-	it("ask the shared session to write declines and notes into others' calendar inboxes and read back its own, and nothing more of any inbox", () => {
+	// declines there, or it would answer a submission twice. It never reads anyone else's inbox
+	// whole, nor writes anything else there; it makes and reads only its own, where notes to it go.
+	it("ask the shared session to write declines and notes into others' calendar inboxes and read back its own, to make and read the group's own, and nothing more of any inbox", () => {
 		const inboxes = SHARED_SESSION_SCOPE.split(' ').filter((scope) => scope.includes('.inbox'));
 		expect(inboxes).toEqual([
-			'space:community.lexicon.calendar.inbox?authority=*&collection=community.lexicon.calendar.decline&collection=community.lexicon.calendar.note&action=read_self&action=create'
+			'space:community.lexicon.calendar.inbox?authority=*&collection=community.lexicon.calendar.decline&collection=community.lexicon.calendar.note&action=read_self&action=create',
+			'space:community.lexicon.calendar.inbox?authority=self&skey=self&action=read&manage=create'
 		]);
+		// As both group hosts in the sandbox hand it back, with the group's DID for `self`.
+		const venue = 'did:plc:venue';
+		const granted = OWN_INBOX_SCOPE.replace('authority=self', `authority=${venue}`);
+		expect(grantsOwnInbox(granted, venue, ['create'])).toBe(true);
+		expect(grantsInboxRead(granted, venue, venue)).toBe(true);
+		expect(grantsInboxRead(granted, 'did:plc:other', venue)).toBe(false);
 	});
 
 	it('read a granted inbox write only with every collection and action the app needs, as a host may grant a part', () => {

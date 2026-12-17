@@ -107,6 +107,9 @@ export type Action =
 	  }
 	| { type: 'revokeInvite'; id: string }
 	| { type: 'redeemInvite'; code: string }
+	/** Makes the group's own calendar inbox, so notes to it and declines of its submissions go there
+	 *  rather than to the app. */
+	| { type: 'openInbox' }
 	| { type: 'endSharedSession' };
 
 export interface ActRequest {
@@ -136,6 +139,11 @@ const refusal = (decision: Decision): ActResult => {
 const NOT_SET_UP = deny(
 	'notSetUp',
 	"This venue hasn't let atmo run its calendars yet. An administrator of the group can set that up on the venue's page."
+);
+
+const NO_INBOX = deny(
+	'inboxUnavailable',
+	"The group's approval doesn't let atmo make its calendar inbox or read it. An administrator can approve atmo again."
 );
 
 /** The record as its lexicon takes it, or the lexicon's complaint. */
@@ -259,6 +267,21 @@ export async function act(deps: CalendarDeps, request: ActRequest): Promise<ActR
 			return revokeInvite(deps, session, did, actor, action.id);
 		case 'redeemInvite':
 			return redeemInvite(deps, session, did, request.person, actor, action.code);
+		case 'openInbox': {
+			// What reaches the group privately, and where, is the group's own to set, as letting atmo
+			// run it is: an administrator's, as they approve it.
+			const { group } = await loadGroup(deps, did, session);
+			const decision = decideAuthoriseApp(group, actor);
+			if (!decision.ok) return refusal(decision);
+			if (!session.ownInbox) return NO_INBOX;
+			if (!(await session.ownInbox.open())) {
+				return deny(
+					'inboxTaken',
+					"The group already has a calendar inbox that isn't one anyone can write in and only it reads, so atmo leaves it alone."
+				);
+			}
+			return done({});
+		}
 		case 'endSharedSession': {
 			// Ending it stops every member's calendar writes, so it is an administrator's to end, as it
 			// was theirs to approve.

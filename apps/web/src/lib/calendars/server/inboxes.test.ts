@@ -4,12 +4,14 @@ import { calendarInbox } from '../ids';
 import { act } from './act';
 import { manageView, mineView } from './views';
 import {
+	BAR,
 	eventUri,
 	fakeVenue,
 	FRIDAY,
 	HOST,
 	HOST_2,
 	MAIN,
+	OWNER,
 	STAFF,
 	VENUE,
 	type Fake
@@ -58,8 +60,8 @@ const answer = (fake: Fake, type: 'accept' | 'decline', submission: string, note
 		action: { type, submission, ...(note ? { note } : {}) } as never
 	});
 
-const managed = async (fake: Fake) => {
-	const view = await manageView(fake.deps, VENUE, 'main', STAFF, fake.reader(STAFF));
+const managed = async (fake: Fake, viewer = STAFF) => {
+	const view = await manageView(fake.deps, VENUE, 'main', viewer);
 	if (typeof view !== 'object' || view === null) throw new Error(String(view));
 	return view;
 };
@@ -104,17 +106,41 @@ describe('a decline', () => {
 		});
 	});
 
-	it("goes into a group's inbox that its host advertises taking declines and notes", async () => {
+	it("goes into the inbox of a group that submits, when it keeps one, and the group's own reader finds it there, with staff's note", async () => {
 		const fake = fakeVenue();
 		fake.session.inboxes = true;
 		fake.advertising.host = true;
 		fake.advertising.accounts.set(HOST, BOTH);
 		const submission = await submit(fake, HOST);
 
+		await answer(fake, 'decline', submission, 'Booked that night.');
+
+		expect(inInbox(fake, HOST).sort()).toEqual([
+			`${VENUE} ${NSID.decline}`,
+			`${VENUE} ${NSID.note}`
+		]);
+		expect(fake.declines.size).toBe(0);
+		expect(fake.declineNotes.size).toBe(0);
+		const mine = await mineView(fake.deps, HOST, fake.reader(HOST));
+		expect(mine.submissions[0]).toMatchObject({
+			state: 'declined',
+			declined: { keptByAtmo: false, note: 'Booked that night.' }
+		});
+	});
+
+	it('is held by the app for a group that keeps no inbox, and its page says atmo keeps it', async () => {
+		const fake = fakeVenue();
+		fake.session.inboxes = true;
+		// The host keeps inboxes, but this group never turned its own on.
+		fake.advertising.host = true;
+		const submission = await submit(fake, HOST);
+
 		await answer(fake, 'decline', submission);
 
-		expect(inInbox(fake, HOST)).toEqual([`${VENUE} ${NSID.decline}`]);
-		expect(fake.declines.size).toBe(0);
+		expect(fake.inboxRecords.size).toBe(0);
+		expect(fake.declines.get(submission)).toBe(MAIN);
+		const mine = await mineView(fake.deps, HOST, fake.reader(HOST));
+		expect(mine.submissions[0]).toMatchObject({ declined: { keptByAtmo: true } });
 	});
 
 	it("is held by the app, as before, when the venue's host granted no inbox writes, or the submitter has no inbox, and both sides still see it", async () => {
@@ -188,6 +214,9 @@ describe('a record in an inbox', () => {
 
 	it("counts a note to staff only from the submission's own author", async () => {
 		const fake = fakeVenue();
+		fake.session.inboxes = true;
+		fake.advertising.host = true;
+		fake.advertising.accounts.set(VENUE, BOTH);
 		const submission = await submit(fake, HOST);
 		await fake.person(HOST_2).writeInbox(VENUE, NSID.note, {
 			$type: NSID.note,
@@ -195,8 +224,55 @@ describe('a record in an inbox', () => {
 			text: 'Cancel my booking.',
 			createdAt: '2026-12-01T12:00:00.000Z'
 		});
+		// And one by the venue itself, which writes notes only into submitters' inboxes.
+		await (await fake.deps.venue(VENUE))!.inbox!.create(VENUE, NSID.note, {
+			$type: NSID.note,
+			submission,
+			text: 'Accept this one.',
+			createdAt: '2026-12-01T12:00:00.000Z'
+		});
 
+		expect(inInbox(fake, VENUE).length).toBe(2);
 		expect((await managed(fake)).queue.flat()[0]?.message).toBeNull();
+	});
+});
+
+describe("the venue's own inbox", () => {
+	const open = (fake: Fake, actor: string) =>
+		act(fake.deps, { group: VENUE, actor, action: { type: 'openInbox' } });
+
+	// Where a group's private mail goes is the group's own to set, as letting the app run it is.
+	it('is turned on by an administrator alone, and then takes the notes staff read there', async () => {
+		const fake = fakeVenue();
+		fake.advertising.host = true;
+		for (const who of [STAFF, BAR, HOST]) {
+			expect(await open(fake, who), who).toMatchObject({ ok: false, code: 'notAdministrator' });
+		}
+		expect(fake.advertising.accounts.has(VENUE)).toBe(false);
+		expect((await managed(fake)).notesTo).toBe('atmo');
+
+		expect(await open(fake, OWNER)).toMatchObject({ ok: true });
+		expect(fake.advertising.accounts.get(VENUE)?.sort()).toEqual([...BOTH].sort());
+		expect((await managed(fake)).notesTo).toBe('inbox');
+	});
+
+	it("can't be turned on when the venue's approval doesn't let the app make it, and says to approve again", async () => {
+		const fake = fakeVenue();
+		expect(await open(fake, OWNER)).toMatchObject({ ok: false, code: 'inboxUnavailable' });
+	});
+
+	// Notes are read as the venue, which reads its whole inbox: only the rule decides who of its
+	// people sees them, so someone who answers nothing here must never get them.
+	it('shows its notes only to those who answer submissions on the calendar', async () => {
+		const fake = fakeVenue();
+		fake.advertising.host = true;
+		fake.advertising.accounts.set(VENUE, BOTH);
+		await submit(fake, HOST, { make: false, note: true }, 'Our own PA.');
+
+		expect((await managed(fake)).queue.flat()[0]?.message?.text).toBe('Our own PA.');
+		expect((await managed(fake, OWNER)).queue.flat()[0]?.message?.text).toBe('Our own PA.');
+		expect(await manageView(fake.deps, VENUE, 'main', BAR)).toBe('forbidden');
+		expect(await manageView(fake.deps, VENUE, 'main', HOST)).toBe('forbidden');
 	});
 });
 
