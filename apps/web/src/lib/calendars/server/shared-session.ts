@@ -314,8 +314,8 @@ const MAX_PAGES = 20;
 
 /** Declines and notes written as the group into other accounts' calendar inboxes, in its own repo
  *  there, and read back from the group's host, which answers a session reading its own repo in a
- *  space with no credential, as a PDS answers an account's own reads. Not yet tried against a
- *  group host (the inbox space is the package's own type), so each write is logged. */
+ *  space with no credential, as a PDS answers an account's own reads. The sandbox tests drive
+ *  both at each group host they run against. */
 export function sessionInbox(handle: XrpcHandle, group: string): VenueInbox {
 	return {
 		async create(account, collection, record) {
