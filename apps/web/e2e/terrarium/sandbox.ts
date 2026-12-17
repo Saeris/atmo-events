@@ -97,9 +97,9 @@ export const ACCOUNTS = {
 	/** A stranger to The Hop Yard until it gives her standing, and a booker for The Night Shift, who
 	 *  submits its events as the group, on Cirrus: nora.test. */
 	nora: {},
-	/** A band that submits its own events to The Hop Yard and is never its member, and posts The
-	 *  Night Shift's events with a role that can't submit them, on the reference PDS:
-	 *  ivy.reference.test. */
+	/** A band that submits its own events to The Hop Yard and is never its member, posts The Night
+	 *  Shift's events with a role that can't submit them, and founds The Vines, her band as a group,
+	 *  on the reference PDS: ivy.reference.test. */
 	ivy: { engine: 'reference' },
 	calendar: {
 		lexicons: [
@@ -164,9 +164,11 @@ export interface GroupHost {
 	/** Its groups' names in the sandbox, which are the first label of their handles. */
 	club: string;
 	guild: string;
-	/** Its shared calendars' venue and promoter (VENUE and PROMOTER below). */
+	/** Its shared calendars' venue and promoter, and the band's group (VENUE, PROMOTER and BAND
+	 *  below). */
 	venue: string;
 	promoter: string;
+	band: string;
 	/** As Terrarium's `groupHost` takes it. */
 	config: GroupHostConfig;
 }
@@ -198,6 +200,7 @@ export const GROUP_HOSTS: GroupHost[] = (() => {
 			guild: 'guild',
 			venue: 'hopyard',
 			promoter: 'nightshift',
+			band: 'vines',
 			config: {
 				// The bindings Cumulus's wrangler.jsonc declares.
 				worker: {
@@ -220,6 +223,7 @@ export const GROUP_HOSTS: GroupHost[] = (() => {
 			guild: 'refguild',
 			venue: 'refhopyard',
 			promoter: 'refnightshift',
+			band: 'refvines',
 			config: { name: 'refgroups', command: host, console: consoleCommand }
 		});
 	}
@@ -295,16 +299,27 @@ const PROMOTER: Omit<GroupConfig, 'host'> = {
 	members: { nora: ['booker'], ivy: ['poster'] }
 };
 
+/** ivy's band as a group of its own, founded by her, which submits its events to The Hop Yard as
+ *  the group and never keeps a calendar inbox, so what the venue answers it privately is held by
+ *  atmo. */
+const BAND: Omit<GroupConfig, 'host'> = {
+	founder: 'ivy',
+	displayName: 'The Vines',
+	description: 'A band that plays wherever it is let.',
+	joinPolicy: 'approval'
+};
+
 /**
  * Each host's groups. Founded by alice: a club anyone may join, whose poster bob posts its events,
  * and a guild whose founder approves each member. carol and dave join the club through atmo in the
  * tests, and dave the guild, with no role but `member`, which posts nothing; erin joins neither.
- * And shared calendars' venue, olive's, and promoter, hana's.
+ * And shared calendars' venue, olive's, promoter, hana's, and band, ivy's.
  */
 export const GROUPS: Record<string, GroupConfig> = Object.fromEntries(
-	GROUP_HOSTS.flatMap(({ name, club, guild, venue, promoter }) => [
+	GROUP_HOSTS.flatMap(({ name, club, guild, venue, promoter, band }) => [
 		[venue, { host: name, ...VENUE }],
 		[promoter, { host: name, ...PROMOTER }],
+		[band, { host: name, ...BAND }],
 		[
 			club,
 			{

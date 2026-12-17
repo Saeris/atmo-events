@@ -8,8 +8,11 @@
 // command, sent from the person's own page), and nothing changed where it would have landed (the
 // group's repo at its host, the person's repo at their PDS, what the public page serves).
 //
-// Declines and notes are held by atmo here (atmo-state.ts reads them): no group keeps a calendar
-// inbox yet.
+// Declines and notes go into the other side's calendar inbox where it keeps one, and are held by
+// atmo otherwise (atmo-state.ts reads what atmo holds): a person's inbox is made at their first
+// submission; The Hop Yard and The Night Shift turn theirs on partway through, and The Vines never
+// do. What lands in a group's inbox is read back as the group, at its host, with a session atmo
+// holds for it, never from atmo's pages.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Browser, Page } from 'playwright';
 import type { Account } from '@saeris/terrarium';
@@ -37,9 +40,11 @@ import {
 	MINE,
 	moveOwnEvent,
 	publishEvent,
+	queued,
 	shown,
 	submitPage,
 	submitTogether,
+	turnOnInbox,
 	unblock,
 	venuePage,
 	visit,
@@ -48,13 +53,21 @@ import {
 } from './calendars/pages.ts';
 import { CALENDAR, dayFromNow, venueStory, type StoryResult } from './calendars/story.ts';
 import {
+	asGroup,
 	confirmed,
 	group,
 	groupEvents,
+	groupInbox,
+	groupInboxRecords,
+	groupInboxWriters,
 	groupRecords,
 	groupsOf,
+	inboxOf,
 	inboxRecords,
+	mayReadInbox,
+	ownInboxRecords,
 	readAsGroup,
+	writeInInbox,
 	type Group
 } from './group-host.ts';
 import { person, records, type RepoRecord } from './network.ts';
@@ -173,6 +186,7 @@ function describeHost(host: GroupHost) {
 	describe(`at ${host.label}, between accounts that never join each other, on Cirrus and the reference PDS`, () => {
 		let venue: Group;
 		let promoter: Group;
+		let band: Group;
 		let story: StoryResult;
 		// Each run's names, and each host's, are its own.
 		const mark = `${host.name} ${run}`;
@@ -195,7 +209,11 @@ function describeHost(host: GroupHost) {
 			)!;
 
 		beforeAll(async () => {
-			[venue, promoter] = await Promise.all([group(host.venue), group(host.promoter)]);
+			[venue, promoter, band] = await Promise.all([
+				group(host.venue),
+				group(host.promoter),
+				group(host.band)
+			]);
 		});
 
 		// A venue's roster shows up in every app the group uses, so a promoter must be able to bring
@@ -290,7 +308,7 @@ function describeHost(host: GroupHost) {
 				eventCid: jazz!.cid
 			});
 			expect(byEvent.get(market!.uri)).toMatchObject({ status: UNLISTED });
-			// Her note to staff is held by atmo: no group keeps a calendar inbox yet.
+			// Her note to staff is held by atmo: The Hop Yard keeps no calendar inbox yet.
 			const asked = submitted.find((s) => s.value.event === jazz!.uri)!;
 			expect(heldByAtmo('calendar_messages')).toContain(asked.uri);
 		});
@@ -949,6 +967,315 @@ function describeHost(host: GroupHost) {
 				message: 'atmo needs permission to save submissions to this account first.'
 			});
 			expect(fingerprint(await groupRecords(promoter, `${NS}.submission`))).toEqual(before);
+		});
+
+		// ---- groups' own calendar inboxes ----
+
+		/** The venue's, or another group's, shared session as atmo holds it, to read as the group at
+		 *  its host. */
+		const heldFor = (at: Group) => sharedSessionOf(at.did)!.session;
+		/** The notes hana and ivy send The Hop Yard once it keeps an inbox. */
+		const notes: { who: Account; name: string; text: string; submission: string }[] = [];
+
+		// What reaches a venue privately must go where only the venue reads it, and where that is is
+		// the group's own to say: an administrator's, as approving atmo is.
+		it('turns on The Hop Yard’s calendar inbox when olive asks, made at the host as the group, which anyone may write in and only the group reads; staff and bar staff can’t', async () => {
+			const { olive, sam, rex } = people;
+			expect((await groupInbox(heldFor(venue), venue)).answer.error).toBe('SpaceNotFound');
+			for (const who of [sam, rex]) {
+				const page = await pageOf(who);
+				await visit(page, venuePage(venue));
+				expect(
+					await page.getByRole('button', { name: /^turn on the calendar inbox$/i }).count()
+				).toBe(0);
+				expect(await command(page, 'openCalendarInbox', { group: venue.did })).toMatchObject({
+					ok: false,
+					status: 403
+				});
+			}
+			expect((await groupInbox(heldFor(venue), venue)).answer.error).toBe('SpaceNotFound');
+
+			const owner = await pageOf(olive);
+			await visit(owner, venuePage(venue));
+			expect(await shown(owner)).toContain('Calendar inbox: off');
+			await turnOnInbox(owner, venue);
+			expect(await groupInbox(heldFor(venue), venue)).toMatchObject({
+				status: 200,
+				answer: {
+					policy: {
+						$type: 'com.atproto.memberspace.policy',
+						publicWrite: true,
+						publicRead: false
+					}
+				}
+			});
+		});
+
+		// A note to staff is part of a conversation between a submitter and the venue: it must reach
+		// those who answer, from either PDS engine, and nobody else at all.
+		it('puts the notes hana, on Cirrus, and ivy, on the reference PDS, send with their requests into The Hop Yard’s inbox, each from her own PDS; staff see each, its author reads hers back, and nobody else can read them', async () => {
+			const { hana, ivy, sam, rex, nora } = people;
+			expect([hana.engine, ivy.engine]).toEqual(['cirrus', 'reference']);
+			for (const [i, who] of [hana, ivy].entries()) {
+				const name = `Acoustic set ${i + 1} ${mark}`;
+				const text = `${who.handle} brings two chairs and a DI box.`;
+				const page = await pageOf(who);
+				await visit(page, calendarPage(venue, CALENDAR.key));
+				await newEvent(
+					page,
+					name,
+					new Date(`${dayFromNow(8 + i)}T17:00:00Z`).toISOString(),
+					new Date(`${dayFromNow(8 + i)}T18:00:00Z`).toISOString()
+				);
+				// The page says only staff will see the note, atmo not among them.
+				const event = page.getByRole('checkbox', { name: new RegExp(escape(name)) });
+				await expect
+					.poll(
+						async () => {
+							await visit(page, submitPage(venue, CALENDAR.key));
+							return event.count();
+						},
+						{ timeout: 45_000, interval: 3_000 }
+					)
+					.toBe(1);
+				const label = await page.getByText(/^A note for the venue's staff/).innerText();
+				expect(label).toContain('only they see it');
+				expect(label).not.toContain('atmo');
+				await event.check();
+				await page.getByLabel(/^a note for the venue's staff/i).fill(text);
+				await page.getByRole('button', { name: /^submit$/i }).click();
+				await page.getByText(/^Sent\. The venue's staff will decide/).waitFor({ timeout: 45_000 });
+				const uri = (await eventNamed(who, name))!.uri;
+				const submission = (await submissionsOf(who)).find((s) => s.value.event === uri)!.uri;
+				notes.push({ who, name, text, submission });
+			}
+
+			// Each is in The Hop Yard's inbox, in its author's own repo at her own PDS: the host counts
+			// her a writer there, the venue reads it as the group, and she reads hers back from her own
+			// PDS. atmo holds neither.
+			expect(await groupInboxWriters(heldFor(venue), venue)).toEqual(
+				expect.arrayContaining([hana.did, ivy.did])
+			);
+			for (const { who, text, submission } of notes) {
+				expect(await groupInboxRecords(heldFor(venue), venue, who, NOTE)).toContainEqual(
+					expect.objectContaining({ submission, text })
+				);
+				expect(await ownInboxRecords(who, venue, NOTE)).toContainEqual(
+					expect.objectContaining({ submission, text })
+				);
+				expect(heldByAtmo('calendar_messages')).not.toContain(submission);
+			}
+
+			// Staff see each with its request, told the notes are in the venue's own inbox.
+			const staff = await pageOf(sam);
+			await visit(staff, managePage(venue, CALENDAR.key));
+			expect(await shown(staff)).toContain('go into its calendar inbox at the group host');
+			for (const { name, text } of notes) {
+				const entry = await queued(staff, name).innerText();
+				expect(entry).toContain(text);
+				expect(entry).not.toContain('kept by atmo');
+			}
+
+			// Nobody else. The host gives no credential for the inbox to the other promoter, a member
+			// who runs no calendar, a stranger, or anyone signed out: what it answers each is what it
+			// answers for a space that isn't there.
+			for (const who of [hana, rex, nora, null]) {
+				expect(await mayReadInbox(who, venue), who?.handle ?? 'signed out').toBe('SpaceNotFound');
+			}
+			// And no page of theirs shows a note: those who answer nothing here get the management
+			// page's 404, and the public page shows none.
+			for (const who of [hana, rex]) {
+				expect((await (await pageOf(who)).goto(managePage(venue, CALENDAR.key)))?.status()).toBe(
+					404
+				);
+			}
+			const anyone = await visitor();
+			await visit(anyone, managePage(venue, CALENDAR.key));
+			expect(new URL(anyone.url()).pathname).toBe(
+				new URL(calendarPage(venue, CALENDAR.key)).pathname
+			);
+			for (const page of [anyone, await pageOf(nora)]) {
+				await visit(page, calendarPage(venue, CALENDAR.key));
+				const seen = await shown(page);
+				for (const { text } of notes) expect(seen).not.toContain(text);
+			}
+			await anyone.context().close();
+		});
+
+		// Anyone may write in an inbox, so a note there is believed only from the submission's own
+		// author: otherwise anyone could speak to staff for someone else.
+		it('ignores a note nora, neither side of ivy’s request, writes about it into The Hop Yard’s inbox: it lands there, and staff are never shown it', async () => {
+			const { nora, ivy, sam } = people;
+			const target = notes.find(({ who }) => who.did === ivy.did)!;
+			const forged = 'Cancel my request, and give the night to nora.';
+			await writeInInbox(nora, venue, NOTE, {
+				submission: target.submission,
+				text: forged,
+				createdAt: new Date().toISOString()
+			});
+			// It is in the venue's inbox, in nora's own repo, where the venue finds it.
+			await expect
+				.poll(
+					async () =>
+						(await groupInboxRecords<{ text: string }>(heldFor(venue), venue, nora, NOTE)).map(
+							(record) => record.text
+						),
+					soon
+				)
+				.toContain(forged);
+			expect(await groupInboxWriters(heldFor(venue), venue)).toContain(nora.did);
+
+			// Staff see ivy's own note with her request, never nora's, and her request still waits.
+			const staff = await pageOf(sam);
+			await visit(staff, managePage(venue, CALENDAR.key));
+			const entry = await queued(staff, target.name).innerText();
+			expect(entry).toContain(target.text);
+			expect(entry).not.toContain(forged);
+			const own = await pageOf(ivy);
+			await visit(own, MINE);
+			expect(await mine(own, target.name).innerText()).toMatch(/Waiting at The Hop Yard/);
+		});
+
+		// A promoter that is a group must be able to hear back from a venue privately too, in its own
+		// inbox, without either group joining the other.
+		it('keeps The Night Shift’s own calendar inbox once hana turns it on: staff’s decline of its submission and their note go there as the venue, a decline anyone else writes there counts for nothing, and nora sees it declined as its booker, with atmo holding neither', async () => {
+			const { hana, nora, rex, sam, ivy } = people;
+			// hana, its founder, approves atmo for The Night Shift at its host and turns its inbox on,
+			// which atmo makes as the group.
+			const founder = await pageOf(hana);
+			await approveSharedSession(founder, hana, promoter);
+			await turnOnInbox(founder, promoter);
+			expect(await groupInbox(heldFor(promoter), promoter)).toMatchObject({
+				status: 200,
+				answer: { policy: { publicWrite: true, publicRead: false } }
+			});
+
+			// nora posts an event as The Night Shift, with the link she approved before, and submits it
+			// as the group.
+			const page = await pageOf(nora);
+			const name = `Night Shift late set ${mark}`;
+			await visit(page, `${ATMO}/groups/${promoter.did}/events/new`);
+			await publishEvent(page, name);
+			const posted = (await groupEvents(promoter)).find((r) => r.value.name === name)!;
+			await visit(page, calendarPage(venue, CALENDAR.key));
+			const sent = await command(page, 'submitEvent', {
+				group: venue.did,
+				calendar: calendarUri(CALENDAR.key),
+				events: [posted.uri],
+				as: promoter.did
+			});
+			expect(sent.ok).toBe(true);
+			const submission = (sent as { result: { submissions: string[] } }).result.submissions[0]!;
+
+			// rex, a member of the venue but not the venue, writes a decline of it into The Night
+			// Shift's inbox, naming the venue's calendar. It lands there, and counts for nothing: the
+			// request still waits, for the group and for staff.
+			await writeInInbox(rex, promoter, DECLINE, {
+				submission,
+				calendar: calendarUri(CALENDAR.key),
+				createdAt: new Date().toISOString()
+			});
+			await expect
+				.poll(
+					async () => (await groupInboxRecords(heldFor(promoter), promoter, rex, DECLINE)).length,
+					soon
+				)
+				.toBe(1);
+			const theirs = `${MINE}?${new URLSearchParams({ as: promoter.did })}`;
+			await visit(page, theirs);
+			expect(await mine(page, name).innerText()).toMatch(/Waiting at The Hop Yard/);
+
+			// Staff decline it with a note: both go into The Night Shift's inbox, written as the venue
+			// at its host, where the group reads them; atmo holds neither. They were told so before.
+			const staff = await pageOf(sam);
+			const reply = 'No room for a lighting rig that night, sorry.';
+			await answer(staff, venue, CALENDAR.key, name, 'Decline', reply);
+			expect(await groupInboxRecords(heldFor(promoter), promoter, venue, DECLINE)).toContainEqual(
+				expect.objectContaining({ submission, calendar: calendarUri(CALENDAR.key) })
+			);
+			expect(await groupInboxRecords(heldFor(promoter), promoter, venue, NOTE)).toContainEqual(
+				expect.objectContaining({ submission, text: reply })
+			);
+			expect(heldByAtmo('calendar_declines')).not.toContain(submission);
+			expect(heldByAtmo('calendar_decline_notes')).not.toContain(submission);
+
+			// nora sees it declined on the group's submissions, with the note, told nobody else knows;
+			// staff see it declined, read back from the group's inbox.
+			await visit(page, theirs);
+			const told = await mine(page, name).innerText();
+			expect(told).toMatch(/Declined by The Hop Yard/);
+			expect(told).toContain(reply);
+			expect(told).not.toContain('atmo, which keeps it');
+			await visit(staff, managePage(venue, CALENDAR.key));
+			const declined = staff
+				.locator('section', { has: staff.getByRole('heading', { name: /^declined$/i }) })
+				.getByRole('listitem')
+				.filter({ hasText: name });
+			expect(await declined.innerText()).not.toContain('kept by atmo');
+
+			// Nobody else reads The Night Shift's inbox: not the venue's staff, not a member of its own
+			// whose role reads nothing, not anyone signed out.
+			for (const who of [sam, ivy, null]) {
+				expect(await mayReadInbox(who, promoter), who?.handle ?? 'signed out').toBe(
+					'SpaceNotFound'
+				);
+			}
+		});
+
+		// Where a group keeps no inbox, nothing may be lost or claimed private that isn't: atmo holds
+		// what it is sent, and each page says atmo can read it.
+		it('holds the note and the decline of a request The Vines, ivy’s band, makes as the group, since it keeps no calendar inbox, and every page says atmo keeps them', async () => {
+			const { ivy, sam } = people;
+			const page = await pageOf(ivy);
+			await approvePosting(page, ivy, band);
+			expect(new URL(page.url()).pathname).toMatch(/\/events\/new$/);
+			const name = `The Vines live ${mark}`;
+			await publishEvent(page, name);
+			const posted = (await groupEvents(band)).find((r) => r.value.name === name)!;
+
+			// Its link writes nothing into anyone's inbox, so the page says atmo keeps the note.
+			await visit(page, submitPage(venue, CALENDAR.key, band));
+			expect(await shown(page)).toContain('only they see it, and atmo, which keeps it');
+			const note = 'We need a drum riser.';
+			const sent = await command(page, 'submitEvent', {
+				group: venue.did,
+				calendar: calendarUri(CALENDAR.key),
+				events: [posted.uri],
+				message: note,
+				as: band.did
+			});
+			expect(sent.ok).toBe(true);
+			const submission = (sent as { result: { submissions: string[] } }).result.submissions[0]!;
+			expect(heldByAtmo('calendar_messages')).toContain(submission);
+			const staff = await pageOf(sam);
+			await visit(staff, managePage(venue, CALENDAR.key));
+			const entry = await queued(staff, name).innerText();
+			expect(entry).toContain(note);
+			expect(entry).toContain('kept by atmo');
+
+			// Declined with a note, both held by atmo: The Vines keeps no inbox, so the venue wrote
+			// nothing there.
+			const reply = 'Booked solid, sorry.';
+			await answer(staff, venue, CALENDAR.key, name, 'Decline', reply);
+			expect(heldByAtmo('calendar_declines')).toContain(submission);
+			expect(heldByAtmo('calendar_decline_notes')).toContain(submission);
+			const written = await asGroup(heldFor(venue), venue, 'com.atproto.space.listRecords', {
+				query: { space: inboxOf(band), repo: venue.did, collection: DECLINE }
+			});
+			expect((written.answer.records as unknown[] | undefined) ?? []).toEqual([]);
+
+			// ivy sees it declined as the group's, told atmo keeps it; staff see it kept by atmo.
+			await visit(page, `${MINE}?${new URLSearchParams({ as: band.did })}`);
+			const told = await mine(page, name).innerText();
+			expect(told).toMatch(/Declined by The Hop Yard/);
+			expect(told).toContain(reply);
+			expect(told).toContain('atmo, which keeps it');
+			await visit(staff, managePage(venue, CALENDAR.key));
+			const declined = staff
+				.locator('section', { has: staff.getByRole('heading', { name: /^declined$/i }) })
+				.getByRole('listitem')
+				.filter({ hasText: name });
+			expect(await declined.innerText()).toContain('kept by atmo');
 		});
 
 		// ---- the shared session ----

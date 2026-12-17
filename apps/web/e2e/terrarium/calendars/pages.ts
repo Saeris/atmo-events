@@ -140,6 +140,19 @@ export async function approveSharedSession(
 	await says(page, /^Approved\. atmo now runs these calendars/);
 }
 
+/** From a group's calendars page, an administrator turns on its own calendar inbox, which atmo
+ *  makes at the group host as the group, and the page then says it is on. */
+export async function turnOnInbox(page: Page, group: Group) {
+	await visit(page, venuePage(group));
+	await page.getByRole('button', { name: /^turn on the calendar inbox$/i }).click();
+	await page
+		.getByRole('heading', { name: /^calendar inbox: on$/i })
+		.waitFor({ timeout: 45_000 })
+		.catch(async (error) => {
+			throw new Error(`The inbox didn't turn on: ${await shown(page)}`, { cause: error });
+		});
+}
+
 export interface NewCalendar {
 	key: string;
 	name: string;
